@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="it" data-tema="chiaro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schede di produzione</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: strumento di reparto, chiaro e rassicurante, zero fronzoli ma curato come un'app vera
+   IDEA: il cartellino di produzione appeso in reparto: codice grande, nome, una sola azione (stampa)
+   PICTURE: l'elenco schede stesso, con il codice articolo su tessera gialla come il logo
+   COLOUR/TYPE: tema chiaro e scuro; blu Magrini dominante, crema, giallo cono come accento; Plus Jakarta Sans
+   LAYOUT: fascia blu con logo, ricerca grande, lista a una colonna su telefono, due su schermi larghi */
+:root{--blu:#2447a8;--oro:#f6b400}
+html[data-tema=chiaro]{color-scheme:light;--bg:#fffcf2;--sup:#ffffff;--ink:#141f4a;--mut:#5d668c;--lin:#ebe4cc;--band:#2447a8;--bandInk:#fff;--acc:#2447a8;--accInk:#fff;--tile:#fde68a;--tileInk:#1b2a66;--ok:#1f7a45}
+html[data-tema=scuro]{color-scheme:dark;--bg:#0b1230;--sup:#141c45;--ink:#eef1ff;--mut:#a7b0d6;--lin:#263166;--band:#101a48;--bandInk:#fff;--acc:#ffc933;--accInk:#141c45;--tile:#ffc933;--tileInk:#141c45;--ok:#5fd394}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;transition:background .3s}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+.nota{font-size:13px;color:var(--mut)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.band{background:var(--band);color:var(--bandInk);padding:14px max(4vw,16px) 46px;position:relative;overflow:hidden}
+.band .riga{display:flex;align-items:center;gap:14px;max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.logo{background:#fff;border-radius:14px;padding:6px 8px;height:58px;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.logo img{height:100%;display:block}
+.band h1{font-size:clamp(22px,5vw,30px);line-height:1.05;margin:0;font-weight:800}
+.band .sub{font-size:14px;opacity:.85;margin-top:3px}
+.tbtn{margin-left:auto;flex:none;width:48px;height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center}
+.tbtn svg{width:24px;height:24px}
+</style>
+<header class="band">
+  <div class="riga">
+    <div class="logo"><img src="logo.png" alt="Raffaele Magrini"></div>
+    <div>
+      <h1>Schede di produzione</h1>
+      <div class="sub">Tracciabilità e controllo peso</div>
+    </div>
+    <button class="tbtn" id="btnTema" aria-label="Cambia tema"></button>
+  </div>
+</header>
+
+<style>
+#pin{max-width:380px;margin:0 auto;padding:36px 20px 48px;text-align:center}
+#pin h2{font-size:24px;margin:0 0 6px}
+.punti{display:flex;justify-content:center;gap:12px;margin:22px 0 26px}
+.punti i{width:16px;height:16px;border-radius:50%;border:2px solid var(--acc);transition:background .15s}
+.punti i.on{background:var(--acc)}
+.punti.err{animation:scuoti .35s}
+@keyframes scuoti{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.tast{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tast button{height:64px;border-radius:18px;border:1px solid var(--lin);background:var(--sup);font-size:24px;font-weight:700;box-shadow:0 2px 0 var(--lin)}
+.tast button:active{transform:translateY(2px);box-shadow:none}
+</style>
+<section id="pin">
+  <h2>Inserisci il PIN di reparto</h2>
+  <div class="nota" id="pinMsg">6 cifre, lo trovi in reparto</div>
+  <div class="punti" id="punti"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="tast" id="tast"></div>
+</section>
+
+<style>
+#lista{max-width:1100px;margin:0 auto;padding:18px max(4vw,16px) 40px}
+.cerca{display:block;position:relative;margin-top:-34px;z-index:2}
+.cerca input{width:100%;height:60px;border-radius:18px;border:1px solid var(--lin);background:var(--sup);color:var(--ink);font:inherit;font-size:17px;padding:0 18px 0 52px;box-shadow:0 10px 30px rgba(20,31,74,.12)}
+.cerca svg{position:absolute;left:18px;top:19px;width:22px;height:22px;color:var(--mut)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px;scrollbar-width:none}
+.chips button{flex:none;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--lin);background:var(--sup);font-size:15px;font-weight:500}
+.chips button.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.conta{margin:14px 2px 10px;font-size:14px;color:var(--mut)}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px}
+.card{display:flex;gap:14px;align-items:center;text-align:left;width:100%;padding:14px;border-radius:20px;border:1px solid var(--lin);background:var(--sup);transition:transform .15s}
+.card:active{transform:scale(.98)}
+.cod{flex:none;width:76px;height:76px;border-radius:16px;background:var(--tile);color:var(--tileInk);display:grid;place-items:center;text-align:center;line-height:1}
+.cod small{display:block;font-size:11px;font-weight:700;opacity:.7}
+.cod b{font-size:24px;font-weight:800}
+.card h3{margin:0;font-size:18px;line-height:1.2}
+.card .fmt{color:var(--mut);font-size:14px;margin-top:2px}
+.tag{display:inline-block;margin-top:8px;margin-right:6px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--lin);color:var(--mut)}
+.freccia{margin-left:auto;flex:none;color:var(--mut)}
+.vuoto{text-align:center;padding:40px 10px;color:var(--mut)}
+.sync{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:13px;color:var(--mut)}
+.sync i{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
+</style>
+<main id="lista" hidden>
+  <label class="cerca">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Codice, prodotto o materia prima" autocomplete="off" aria-label="Cerca scheda">
+  </label>
+  <div class="chips" id="chips"></div>
+  <div class="conta" id="conta"></div>
+  <div class="griglia" id="griglia"></div>
+  <div class="sync" id="sync"></div>
+</main>
+
+<style>
+#scheda{max-width:1100px;margin:0 auto;padding:12px max(4vw,16px) 120px}
+.top{display:flex;align-items:center;gap:12px}
+.indietro{width:48px;height:48px;border-radius:14px;border:1px solid var(--lin);background:var(--sup);display:grid;place-items:center;flex:none}
+.top h2{margin:0;font-size:clamp(20px,5vw,28px);line-height:1.1}
+.top .fmt{color:var(--mut);font-size:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:16px;background:var(--sup);border:1px solid var(--lin);margin:16px 0 12px}
+.tabs button{height:48px;border:0;border-radius:12px;background:transparent;font-weight:600;font-size:15px;line-height:1.1}
+.tabs button small{display:block;font-size:11px;font-weight:500;opacity:.7}
+.tabs button.on{background:var(--acc);color:var(--accInk)}
+.pagine{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;scrollbar-width:none}
+.pag{flex:0 0 100%;scroll-snap-align:center;background:#fff;border-radius:14px;border:1px solid var(--lin);padding:8px;box-shadow:0 12px 30px rgba(20,31,74,.10)}
+.pag img{width:100%;display:block;border-radius:6px}
+.zoomh{font-size:13px;color:var(--mut);text-align:center;margin-top:10px}
+.barra{position:fixed;left:0;right:0;bottom:0;background:var(--sup);border-top:1px solid var(--lin);padding:12px max(4vw,16px) calc(12px + env(safe-area-inset-bottom));z-index:5}
+.barra .in{max-width:1100px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.copie{display:flex;align-items:center;border:1px solid var(--lin);border-radius:16px;flex:none}
+.copie button{width:48px;height:56px;border:0;background:none;font-size:24px;font-weight:700}
+.copie span{min-width:44px;text-align:center;font-weight:800;font-size:18px;line-height:1}
+.copie span small{display:block;font-size:11px;font-weight:500;color:var(--mut)}
+.stampa{text-decoration:none;flex:1;height:58px;border:0;border-radius:16px;background:var(--acc);color:var(--accInk);font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
+.stampa svg{width:24px;height:24px}
+</style>
+<section id="scheda" hidden>
+  <div class="top">
+    <button class="indietro" id="indietro" aria-label="Torna all'elenco"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div><h2 id="sNome"></h2><div class="fmt" id="sFmt"></div></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="pagine" id="pagine"></div>
+  <div class="zoomh">Tocca la scheda per ingrandirla</div>
+</section>
+<div class="barra" id="barra" hidden>
+  <div class="in">
+    <a class="stampa" id="btnStampa" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><path d="M7 14h10v7H7z"/></svg>Stampa scheda</a>
+  </div>
+</div>
+
+<style>
+.velo{position:fixed;inset:0;background:rgba(8,12,32,.55);z-index:10;display:grid;align-items:end;justify-items:center}
+.foglio{width:min(520px,100%);background:var(--sup);border-radius:24px 24px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));animation:su .25s ease-out}
+@keyframes su{from{transform:translateY(40px);opacity:0}}
+.foglio h3{margin:0 0 4px;font-size:20px}
+.opz{display:grid;gap:10px;margin:16px 0}
+.opz button{display:flex;align-items:center;gap:14px;height:64px;padding:0 16px;border-radius:16px;border:2px solid var(--lin);background:var(--bg);font-weight:700;text-align:left}
+.opz button.on{border-color:var(--acc)}
+.opz i{width:30px;height:30px;border-radius:50%;flex:none}
+.chiudi{width:100%;height:52px;border-radius:16px;border:1px solid var(--lin);background:none;font-weight:700}
+.esito{display:flex;gap:14px;align-items:center;margin:14px 0 18px}
+.esito .ico{width:52px;height:52px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;flex:none}
+.zoom{position:fixed;inset:0;background:#1a1a1a;z-index:20;overflow:auto}
+.zoom img{width:240%;max-width:none;display:block;background:#fff}
+.zoom .x{position:fixed;top:14px;right:14px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:#111;font-size:26px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+</style>
+<div class="velo" id="velo" hidden><div class="foglio" id="foglio"></div></div>
+<div class="zoom" id="zoom" hidden><img id="zImg" alt=""><button class="x" id="zX" aria-label="Chiudi">×</button></div>
+
+<script>
+{
+const API='__API__';
+const TEMI=[
+ {k:'chiaro',ico:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'},
+ {k:'scuro',ico:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let SCHEDE=[],agg='',token=null,tema=get('mg-tema','chiaro');if(tema!=='scuro')tema='chiaro';
+let filtro='Tutte',corrente=null,pin='',occupato=false;
+try{const t=JSON.parse(sessionStorage.getItem('mg-token')||'null');if(t&&t.exp*1000>Date.now())token=t.token}catch(e){}
+
+function applicaTema(){document.documentElement.dataset.tema=tema;const t=TEMI.find(x=>x.k===tema)||TEMI[0];
+  $('btnTema').setAttribute('aria-label',tema==='chiaro'?'Passa al tema scuro':'Passa al tema chiaro');
+  $('btnTema').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+t.ico+'</svg>'}
+$('btnTema').addEventListener('click',()=>{tema=tema==='chiaro'?'scuro':'chiaro';put('mg-tema',tema);applicaTema()});
+function foglio(html){$('foglio').innerHTML=html;$('velo').hidden=false}
+$('velo').addEventListener('click',e=>{if(e.target.id==='velo'||e.target.closest('[data-chiudi]'))$('velo').hidden=true});
+const file=(id,nome,v)=>`${API}/api/file/schede/${id}/${nome}?t=${encodeURIComponent(token)}&v=${v}`;
+
+// PIN
+const LUNG=6;
+$('tast').innerHTML=['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-k="${k}" aria-label="${k==='⌫'?'Cancella':k}">${k}</button>`:'<span></span>').join('');
+function punti(){[...$('punti').children].forEach((p,i)=>p.classList.toggle('on',i<pin.length))}
+function errore(msg){$('pinMsg').textContent=msg;$('punti').classList.add('err');setTimeout(()=>{$('punti').classList.remove('err');pin='';punti()},400)}
+$('tast').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||occupato)return;const k=b.dataset.k;
+  if(k==='⌫')pin=pin.slice(0,-1);else if(pin.length<LUNG)pin+=k;punti();
+  if(pin.length<LUNG)return;
+  occupato=true;$('pinMsg').textContent='Controllo…';
+  try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin})});
+    if(r.ok){const d=await r.json();token=d.token;try{sessionStorage.setItem('mg-token',JSON.stringify(d))}catch(e){}pin='';punti();$('pinMsg').textContent='6 cifre, lo trovi in reparto';await carica();route()}
+    else errore(r.status===401?'PIN non corretto, riprova':'Servizio non raggiungibile, riprova tra poco')}
+  catch(err){errore('Nessuna connessione, controlla il WiFi o la rete dati')}
+  occupato=false});
+
+async function carica(){
+  const r=await fetch(API+'/api/schede',{headers:{authorization:'Bearer '+token},cache:'no-store'});
+  if(r.status===401){esci();return}
+  const d=await r.json();SCHEDE=d.schede||[];agg=d.aggiornato||''}
+function esci(){token=null;try{sessionStorage.removeItem('mg-token')}catch(e){}route()}
+
+// LISTA
+function chips(){const cart=['Tutte','Recenti',...[...new Set(SCHEDE.map(s=>s.cartella))].sort((a,b)=>a==='Generali'?-1:b==='Generali'?1:a.localeCompare(b))];
+  $('chips').innerHTML=cart.map(c=>`<button class="${c===filtro?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filtro=b.dataset.c;chips();lista()});
+function lista(){const q=norm($('q').value.trim());const rec=get('mg-recenti',[]);
+  let r=SCHEDE.filter(s=>!q||norm([s.cod,s.nome,s.fmt,s.cartella,s.file,s.testo].join(' ')).includes(q));
+  if(filtro==='Recenti')r=rec.map(id=>r.find(s=>s.id===id)).filter(Boolean);
+  else if(filtro!=='Tutte')r=r.filter(s=>s.cartella===filtro);
+  $('conta').textContent=r.length===1?'1 scheda':r.length+' schede';
+  $('griglia').innerHTML=r.length?r.map(s=>`<button class="card" data-id="${esc(s.id)}">
+    <div class="cod"><div><small>COD.</small><b>${esc(s.cod||'·')}</b></div></div>
+    <div><h3>${esc(s.nome)}</h3><div class="fmt">${esc(s.fmt)}</div>
+    <span class="tag">${s.pagine.length} ${s.pagine.length===1?'pagina':'pagine'}</span>${s.rev?`<span class="tag">Rev. ${esc(s.rev)}</span>`:''}${filtro==='Tutte'&&s.cartella!=='Generali'?`<span class="tag">${esc(s.cartella)}</span>`:''}</div>
+    <svg class="freccia" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>`).join('')
+   :`<div class="vuoto">${filtro==='Recenti'&&!q?'Le schede che apri compariranno qui.':SCHEDE.length?'Nessuna scheda trovata. Prova con il codice articolo o una materia prima.':'Nessuna scheda disponibile al momento.'}</div>`;
+  $('sync').innerHTML=agg?`<i></i>Elenco aggiornato dal server il ${esc(agg)}`:''}
+$('q').addEventListener('input',lista);
+$('griglia').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)location.hash=c.dataset.id});
+
+// SCHEDA
+function apri(s){corrente=s;
+  const rec=get('mg-recenti',[]).filter(x=>x!==s.id);rec.unshift(s.id);put('mg-recenti',rec.slice(0,8));
+  $('sNome').textContent=(s.cod?s.cod+' · ':'')+s.nome;$('sFmt').textContent=s.fmt;
+  $('tabs').style.display=s.pagine.length>1?'':'none';
+  $('tabs').style.gridTemplateColumns=`repeat(${Math.max(1,s.pagine.length)},1fr)`;
+  $('tabs').innerHTML=s.pagine.map((p,i)=>`<button data-i="${i}" class="${i?'':'on'}">${esc(p.t)}<small>${esc(p.mr)}</small></button>`).join('');
+  $('pagine').innerHTML=s.pagine.map((p,i)=>`<div class="pag"><img src="${file(s.id,'p'+(i+1)+'.webp',s.v)}" alt="${esc(s.nome)}: ${esc(p.t)}" loading="lazy"></div>`).join('');
+  $('btnStampa').href=file(s.id,'scheda.pdf',s.v);
+  $('pagine').scrollLeft=0;window.scrollTo(0,0)}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pagine').children[b.dataset.i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})});
+$('pagine').addEventListener('scroll',()=>{const p=$('pagine'),i=Math.round(p.scrollLeft/p.clientWidth);[...$('tabs').children].forEach((b,j)=>b.classList.toggle('on',j===i))},{passive:true});
+$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false});
+$('zX').addEventListener('click',()=>{$('zoom').hidden=true});
+$('indietro').addEventListener('click',()=>{location.hash='elenco'});
+
+async function route(){
+  if(!token){$('pin').hidden=false;$('lista').hidden=$('scheda').hidden=$('barra').hidden=true;return}
+  $('pin').hidden=true;
+  const s=SCHEDE.find(x=>x.id===location.hash.slice(1));
+  $('lista').hidden=!!s;$('scheda').hidden=$('barra').hidden=!s;
+  if(s)apri(s);else{chips();lista()}}
+window.addEventListener('hashchange',route);
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&token){try{await carica();if(!corrente||$('scheda').hidden){chips();lista()}}catch(e){}}});
+applicaTema();
+(async()=>{if(token){try{await carica()}catch(e){}}route()})();
+}
+</script>
+</body>
+</html>

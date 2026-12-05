@@ -1,0 +1,11 @@
+name = "magrini-produzione"
+main = "worker/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "SCHEDE"
+bucket_name = "schede-produzione"
+
+[vars]
+ORIGINI = "https://magrinigelati.it,https://www.magrinigelati.it,https://magrinigelati.github.io"

@@ -1,0 +1,23 @@
+SINCRONIZZAZIONE SCHEDE DI PRODUZIONE - MAGRINI
+================================================
+
+Cosa fa
+Ogni 5 minuti controlla la cartella \\192.168.44.10\magrini\SCHEDE DI PRODUZIONE
+(e le sottocartelle). Le schede nuove o modificate le converte in PDF e anteprime
+e le carica online per l'app della produzione. Le schede tolte dalla cartella
+spariscono anche dall'app. La cartella sul server viene SOLO LETTA.
+
+Installazione (una volta sola, sul PC dell'ufficio)
+1. Installa Python da python.org (spunta "Add python.exe to PATH").
+2. Installa LibreOffice da libreoffice.org (percorso standard).
+3. Copia questa cartella in C:\MagriniSchede
+4. Verifica che config.ini abbia indirizzo_funzione e chiave_sync compilati.
+5. Doppio clic su PROVA_ORA.bat: deve scrivere "Caricata: ..." per ogni scheda.
+6. Doppio clic su INSTALLA.bat: crea l'avvio automatico all'accensione.
+
+Note
+- Se una scheda è aperta in Excel, resta la versione precedente finché non la chiudi.
+- Se il server non è raggiungibile, il giro viene saltato e non si cancella niente.
+- Registro delle operazioni: sincronizza.log
+- Per togliere tutto: DISINSTALLA.bat
+- config.ini contiene la chiave di caricamento: non condividerla.

@@ -1,0 +1,31 @@
+name: Pubblica funzione Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: ["worker/**", "wrangler.toml", ".github/workflows/pubblica-funzione.yml"]
+  workflow_dispatch:
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepara i valori segreti
+        env:
+          PIN: ${{ secrets.PIN_REPARTO }}
+          SYNC: ${{ secrets.CHIAVE_SYNC }}
+        run: |
+          if [ -z "$PIN" ] || [ -z "$SYNC" ]; then echo "Mancano PIN_REPARTO o CHIAVE_SYNC nei segreti del repository"; exit 1; fi
+          PIN_HASH=$(printf '%s' "magrini-produzione:$PIN" | sha256sum | cut -d' ' -f1)
+          TOKEN_SECRET=$(printf '%s' "token:$SYNC" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$PIN_HASH"; echo "::add-mask::$TOKEN_SECRET"
+          echo "PIN_HASH=$PIN_HASH" >> "$GITHUB_ENV"
+          echo "TOKEN_SECRET=$TOKEN_SECRET" >> "$GITHUB_ENV"
+          echo "SYNC_KEY=$SYNC" >> "$GITHUB_ENV"
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            PIN_HASH
+            TOKEN_SECRET
+            SYNC_KEY
