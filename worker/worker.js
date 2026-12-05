@@ -3,7 +3,7 @@
 // Segreti: PIN_HASH (sha256 esadecimale di "magrini-produzione:" + PIN), SYNC_KEY, TOKEN_SECRET
 // Variabile: ORIGINI (es. "https://magrinigelati.it,https://www.magrinigelati.it,https://magrinigelati.github.io")
 
-const DURATA_TOKEN = 12 * 3600; // 12 ore, poi si rimette il PIN
+const DURATA_TOKEN = 30 * 24 * 3600; // 30 giorni, poi si rimette il PIN
 
 export default {
   async fetch(req, env) {
