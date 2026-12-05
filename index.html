@@ -160,7 +160,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 
 <script>
 {
-const API='__API__';
+const API='https://magrini-produzione.magrini-e-ceci.workers.dev';
 const TEMI=[
  {k:'chiaro',ico:'<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'},
  {k:'scuro',ico:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'}
@@ -231,11 +231,25 @@ function apri(s){corrente=s;
   $('tabs').innerHTML=s.pagine.map((p,i)=>`<button data-i="${i}" class="${i?'':'on'}">${esc(p.t)}<small>${esc(p.mr)}</small></button>`).join('');
   $('pagine').innerHTML=s.pagine.map((p,i)=>`<div class="pag"><img src="${file(s.id,'p'+(i+1)+'.webp',s.v)}" alt="${esc(s.nome)}: ${esc(p.t)}" loading="lazy"></div>`).join('');
   $('btnStampa').href=file(s.id,'scheda.pdf',s.v);
+  $('btnStampa').dataset.nome=((s.cod?s.cod+' ':'')+s.nome).replace(/[\\/:*?"<>|]/g,'').trim()+'.pdf';
   $('pagine').scrollLeft=0;window.scrollTo(0,0)}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pagine').children[b.dataset.i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})});
 $('pagine').addEventListener('scroll',()=>{const p=$('pagine'),i=Math.round(p.scrollLeft/p.clientWidth);[...$('tabs').children].forEach((b,j)=>b.classList.toggle('on',j===i))},{passive:true});
 $('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false});
 $('zX').addEventListener('click',()=>{$('zoom').hidden=true});
+
+// Stampa: scarica il PDF in background e lo apre con un nome leggibile (senza mostrare l'indirizzo della funzione)
+$('btnStampa').addEventListener('click',async e=>{
+  const a=e.currentTarget;if(!matchMedia('(pointer:coarse)').matches)return; // da PC: apre il PDF in una nuova scheda
+  if(a.dataset.busy){e.preventDefault();return}e.preventDefault();
+  const etich=a.lastChild.textContent;a.dataset.busy='1';a.lastChild.textContent='Preparo il PDF…';
+  const w=null;
+  try{const r=await fetch(a.href);if(r.status===401){if(w)w.close();esci();return}if(!r.ok)throw new Error();
+    const u=URL.createObjectURL(new File([await r.blob()],a.dataset.nome,{type:'application/pdf'}));
+    if(w){w.location=u}else{const d=document.createElement('a');d.href=u;d.download=a.dataset.nome;document.body.appendChild(d);d.click();d.remove()}
+    setTimeout(()=>URL.revokeObjectURL(u),60000)}
+  catch(err){if(w)w.close();foglio('<h3>PDF non disponibile</h3><p>Controlla la connessione e riprova.</p><button class="chiudi" data-chiudi>Ok</button>')}
+  finally{delete a.dataset.busy;a.lastChild.textContent=etich}});
 $('indietro').addEventListener('click',()=>{location.hash='elenco'});
 
 async function route(){
