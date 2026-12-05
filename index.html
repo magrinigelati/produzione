@@ -4,6 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schede di produzione</title>
+<meta name="description" content="Schede di tracciabilità e controllo peso del reparto produzione Magrini. Accesso con PIN.">
+<meta name="theme-color" content="#2447a8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schede">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Magrini">
+<meta property="og:title" content="Schede di produzione - Magrini">
+<meta property="og:description" content="Tracciabilità e controllo peso, sempre aggiornate. Accesso riservato al reparto con PIN.">
+<meta property="og:url" content="https://www.magrinigelati.it/produzione/">
+<meta property="og:image" content="https://www.magrinigelati.it/produzione/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="it_IT">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -59,12 +77,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 .tast{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .tast button{height:64px;border-radius:18px;border:1px solid var(--lin);background:var(--sup);font-size:24px;font-weight:700;box-shadow:0 2px 0 var(--lin)}
 .tast button:active{transform:translateY(2px);box-shadow:none}
+.installa{margin-top:26px;display:none}
+.installa.on{display:block}
+.installa button{width:100%;height:56px;border-radius:16px;border:2px solid var(--acc);background:transparent;color:var(--acc);font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}
+.installa p{margin:10px 0 0;font-size:14px;color:var(--mut);line-height:1.4}
 </style>
 <section id="pin">
   <h2>Inserisci il PIN di reparto</h2>
   <div class="nota" id="pinMsg">6 cifre, lo trovi in reparto</div>
   <div class="punti" id="punti"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="tast" id="tast"></div>
+  <div class="installa" id="installa">
+    <button id="btnInstalla" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Installa l'app</button>
+    <p id="istrIos" hidden>Per installarla su iPhone: tocca <b>Condividi</b> in basso e poi <b>Aggiungi alla schermata Home</b>.</p>
+  </div>
 </section>
 
 <style>
@@ -260,6 +286,17 @@ async function route(){
   if(s)apri(s);else{chips();lista()}}
 window.addEventListener('hashchange',route);
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&token){try{await carica();if(!corrente||$('scheda').hidden){chips();lista()}}catch(e){}}});
+
+// Installazione come app
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let richiesta=null;
+if(!standalone){
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent)){$('istrIos').hidden=false;$('installa').classList.add('on')}
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();richiesta=e;$('btnInstalla').hidden=false;$('installa').classList.add('on')});
+}
+$('btnInstalla').addEventListener('click',async()=>{if(!richiesta)return;richiesta.prompt();await richiesta.userChoice.catch(()=>{});richiesta=null;$('installa').classList.remove('on')});
+window.addEventListener('appinstalled',()=>$('installa').classList.remove('on'));
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 applicaTema();
 (async()=>{if(token){try{await carica()}catch(e){}}route()})();
 }
