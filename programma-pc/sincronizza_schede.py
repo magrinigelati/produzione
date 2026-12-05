@@ -244,24 +244,16 @@ def giro(dest):
 
 # ---------- stampa diretta ----------
 def stampa_pdf(pdf: Path, copie):
-    """copie: numero (tutta la scheda) oppure elenco per pagina, es. [3, 1].
-    Le copie comuni a tutte le pagine escono fronte retro; quelle in più di una pagina escono solo fronte."""
+    """Stampa N copie dell'intera scheda: fronte retro se ha piu pagine (scheda + controllo peso), solo fronte se ne ha una."""
     sumatra = trova_sumatra()
     if not sumatra:
         raise RuntimeError("SumatraPDF non trovato")
-    def lancia(pagine, n, lati):
-        if n <= 0: return
-        imp = f"{pagine},{n}x,monochrome,fit{lati}" if pagine else f"{n}x,monochrome,fit{lati}"
-        subprocess.run([sumatra, "-print-to", STAMPANTE, "-print-settings", imp, "-silent", str(pdf)],
-                       check=True, timeout=180, capture_output=True)
-    if not isinstance(copie, list):
-        lancia("", int(copie), FRONTE_RETRO); return
-    tot = len(fitz.open(pdf))
-    c = [int(x) for x in copie[:tot]] + [0] * max(0, tot - len(copie))
-    comuni = min(c) if c else 0
-    if comuni: lancia("", comuni, FRONTE_RETRO)
-    for i, x in enumerate(c):
-        lancia(str(i + 1), x - comuni, ",simplex")
+    if isinstance(copie, list):  # compatibilita con richieste vecchie
+        copie = max(copie) if copie else 1
+    n = max(1, min(20, int(copie)))
+    lati = FRONTE_RETRO if len(fitz.open(pdf)) > 1 else ",simplex"
+    subprocess.run([sumatra, "-print-to", STAMPANTE, "-print-settings", f"{n}x,monochrome,fit{lati}", "-silent", str(pdf)],
+                   check=True, timeout=180, capture_output=True)
 
 def segnala_pc(dest):
     pronta = bool(STAMPANTE and trova_sumatra())

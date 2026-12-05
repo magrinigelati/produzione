@@ -38,10 +38,8 @@ export default {
       if (p === "/api/stampa" && req.method === "POST") {
         if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
         const { id, copie } = await req.json().catch(() => ({}));
-        // copie: numero (tutta la scheda) oppure elenco per pagina, es. [3, 1]
-        const lista = Array.isArray(copie) ? copie.slice(0, 10).map((c) => Math.max(0, Math.min(20, parseInt(c, 10) || 0))) : [Math.max(1, Math.min(20, parseInt(copie, 10) || 1))];
-        const n = Array.isArray(copie) ? lista : lista[0];
-        if (Array.isArray(copie) && !lista.some((c) => c > 0)) return json({ errore: "copie" }, 400, cors);
+        // copie dell'intera scheda (fronte: scheda, retro: controllo peso)
+        const n = Math.max(1, Math.min(20, parseInt(copie, 10) || 1));
         if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) return json({ errore: "scheda" }, 400, cors);
         if (!(await env.SCHEDE.head(`schede/${id}/scheda.pdf`))) return json({ errore: "scheda" }, 404, cors);
         const lavoro = Date.now().toString(36) + "-" + crypto.randomUUID().slice(0, 8);
