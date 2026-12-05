@@ -9,8 +9,9 @@ where python >nul 2>nul || (echo  ERRORE: Python non trovato. Installa Python da
 if not exist "C:\Program Files\LibreOffice\program\soffice.exe" (echo  ATTENZIONE: LibreOffice non trovato nel percorso standard. Installalo da libreoffice.org oppure correggi il percorso in config.ini.)
 echo  Installo i componenti Python...
 python -m pip install --upgrade --quiet pymupdf pillow requests || (echo  ERRORE nell installazione dei componenti. & pause & exit /b 1)
-for /f "delims=" %%i in ('where pythonw') do (set "PYW=%%i" & goto :trovato)
-:trovato
+for /f "delims=" %%i in ('python -c "import sys,os;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))"') do set "PYW=%%i"
+if not exist "%PYW%" (echo  ERRORE: pythonw.exe non trovato in "%PYW%". & pause & exit /b 1)
+echo  Uso: %PYW%
 echo  Creo l avvio automatico all accensione...
 schtasks /Create /TN "Magrini Schede Produzione" /TR "\"%PYW%\" \"%~dp0sincronizza_schede.py\"" /SC ONLOGON /RL LIMITED /F >nul
 schtasks /Run /TN "Magrini Schede Produzione" >nul
