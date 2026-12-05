@@ -21,3 +21,11 @@ Note
 - Registro delle operazioni: sincronizza.log
 - Per togliere tutto: DISINSTALLA.bat
 - config.ini contiene la chiave di caricamento: non condividerla.
+
+Stampa diretta dal telefono (facoltativa)
+1. Installa SumatraPDF: in PowerShell  winget install SumatraPDF.SumatraPDF
+2. Installa sul PC la stampante di produzione e annota il nome esatto
+   (Impostazioni > Bluetooth e dispositivi > Stampanti e scanner).
+3. In config.ini scrivi quel nome dopo  stampante =  e scegli fronte_retro (lungo, corto, no).
+4. Riavvia il programma (o il PC). Nell'app il pulsante Stampa manda la scheda
+   direttamente alla stampante, in bianco e nero, adattata ai margini, fronte retro.

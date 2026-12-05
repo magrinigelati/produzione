@@ -27,6 +27,16 @@ SOFFICE = C.get("libreoffice", r"C:\Program Files\LibreOffice\program\soffice.ex
 MINUTI = C.getint("ogni_minuti", 5)
 DPI = C.getint("dpi_anteprime", 110)
 PROVA_LOCALE = C.get("prova_cartella_locale", "").strip()  # solo per collaudo
+STAMPANTE = C.get("stampante", "").strip()  # vuoto = stampa diretta spenta
+SECONDI_CODA = C.getint("controllo_stampa_secondi", 20)
+FRONTE_RETRO = {"lungo": ",duplexlong", "corto": ",duplexshort", "no": ",simplex"}.get(C.get("fronte_retro", "lungo").strip().lower(), ",duplexlong")
+PAGINE_ATTESE = C.getint("pagine_attese", 2)
+def trova_sumatra():
+    scelto = C.get("sumatrapdf", "").strip()
+    candidati = [scelto, str(BASE / "SumatraPDF.exe"),
+                 os.path.expandvars(r"%LOCALAPPDATA%\SumatraPDF\SumatraPDF.exe"),
+                 r"C:\Program Files\SumatraPDF\SumatraPDF.exe", r"C:\Program Files (x86)\SumatraPDF\SumatraPDF.exe"]
+    return next((c for c in candidati if c and Path(c).exists()), "")
 STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz")  # copie e modelli: non vanno nell'app
@@ -54,6 +64,13 @@ class Cloudflare(Destinazione):
         r = self.s.delete(f"{URL}/api/sync/{chiave}", timeout=60)
         if r.status_code not in (200, 404):
             r.raise_for_status()
+    def leggi(self, chiave):
+        r = self.s.get(f"{URL}/api/sync/{chiave}", timeout=120)
+        if r.status_code == 404: return None
+        r.raise_for_status(); return r.content
+    def elenco(self, prefisso):
+        r = self.s.get(f"{URL}/api/sync/", params={"prefisso": prefisso}, timeout=60)
+        r.raise_for_status(); return r.json().get("chiavi", [])
 
 class Locale(Destinazione):  # collaudo senza internet
     def __init__(self, d): self.d = Path(d)
@@ -62,6 +79,11 @@ class Locale(Destinazione):  # collaudo senza internet
     def togli(self, chiave):
         p = self.d / chiave
         if p.exists(): p.unlink()
+    def leggi(self, chiave):
+        p = self.d / chiave
+        return p.read_bytes() if p.exists() else None
+    def elenco(self, prefisso):
+        return [str(x.relative_to(self.d)).replace(os.sep, "/") for x in self.d.glob(prefisso + "*") if x.is_file()]
 
 
 # ---------- lettura scheda ----------
@@ -198,6 +220,8 @@ def giro(dest):
                          **dati}
             cambiati += 1
             log.info("Caricata: %s (%s %s)", rel, dati["cod"], dati["nome"])
+            if len(imgs) > PAGINE_ATTESE:
+                log.warning("ATTENZIONE: %s viene su %d pagine invece di %d (controllare margini o area di stampa)", rel, len(imgs), PAGINE_ATTESE)
         except Exception as e:
             log.error("Errore su %s: %s", rel, e)
     tolti = 0
@@ -218,15 +242,67 @@ def giro(dest):
         log.info("Indice aggiornato: %d schede (%d nuove o modificate, %d tolte)", len(noti), cambiati, tolti)
     salva_stato(stato)
 
+# ---------- stampa diretta ----------
+def stampa_pdf(pdf: Path, copie: int):
+    sumatra = trova_sumatra()
+    if not sumatra:
+        raise RuntimeError("SumatraPDF non trovato")
+    subprocess.run([sumatra, "-print-to", STAMPANTE, "-print-settings", f"{copie}x,monochrome,fit{FRONTE_RETRO}", "-silent", str(pdf)],
+                   check=True, timeout=180, capture_output=True)
+
+def segnala_pc(dest):
+    pronta = bool(STAMPANTE and trova_sumatra())
+    dest.metti("pc.json", json.dumps({"ultimo": int(time.time() * 1000), "stampa": pronta}).encode(), "application/json")
+
+def controlla_coda(dest):
+    if not STAMPANTE:
+        return
+    for chiave in sorted(dest.elenco("coda/")):
+        try:
+            lavoro = json.loads(dest.leggi(chiave) or b"{}")
+        except Exception:
+            continue
+        eta_ore = (time.time() * 1000 - lavoro.get("creata", 0)) / 3600000
+        if lavoro.get("stato") != "in_coda":
+            if eta_ore > 24: dest.togli(chiave)  # pulizia delle richieste vecchie
+            continue
+        if eta_ore > 12:  # richiesta troppo vecchia: non stampare a sorpresa
+            lavoro.update(stato="scaduta"); dest.metti(chiave, json.dumps(lavoro).encode(), "application/json"); continue
+        try:
+            dati = dest.leggi(f"schede/{lavoro['id']}/scheda.pdf")
+            if not dati: raise RuntimeError("scheda non trovata")
+            with tempfile.TemporaryDirectory() as t:
+                pdf = Path(t) / "scheda.pdf"; pdf.write_bytes(dati)
+                stampa_pdf(pdf, int(lavoro.get("copie", 1)))
+            lavoro.update(stato="stampata", fatta=int(time.time() * 1000))
+            log.info("Stampata scheda %s (%s copie) su %s", lavoro["id"], lavoro.get("copie"), STAMPANTE)
+        except Exception as e:
+            lavoro.update(stato="errore", messaggio=str(e)[:200])
+            log.error("Stampa non riuscita per %s: %s", chiave, e)
+        dest.metti(chiave, json.dumps(lavoro).encode(), "application/json")
+
+
 def main():
     dest = Locale(PROVA_LOCALE) if PROVA_LOCALE else Cloudflare()
     una = "--una-volta" in sys.argv
     log.info("Avvio sincronizzazione schede da %s", CARTELLA)
+    if STAMPANTE:
+        log.info("Stampa diretta attiva su: %s (SumatraPDF: %s)", STAMPANTE, trova_sumatra() or "NON TROVATO")
+    prossimo_giro = prossimo_segnale = 0
     while True:
-        try: giro(dest)
-        except Exception as e: log.exception("Giro non riuscito: %s", e)
+        ora = time.time()
+        if ora >= prossimo_segnale:
+            try: segnala_pc(dest)
+            except Exception as e: log.warning("Segnale al server non riuscito: %s", e)
+            prossimo_segnale = ora + 120
+        try: controlla_coda(dest)
+        except Exception as e: log.warning("Controllo stampe non riuscito: %s", e)
+        if ora >= prossimo_giro:
+            try: giro(dest)
+            except Exception as e: log.exception("Giro non riuscito: %s", e)
+            prossimo_giro = time.time() + MINUTI * 60
         if una: break
-        time.sleep(MINUTI * 60)
+        time.sleep(SECONDI_CODA)
 
 if __name__ == "__main__":
     main()

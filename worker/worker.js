@@ -30,6 +30,29 @@ export default {
         if (key.endsWith(".pdf")) h.set("content-disposition", 'inline; filename="' + key.split("/").pop() + '"');
         return new Response(obj.body, { headers: h });
       }
+      if (p === "/api/stato" && req.method === "GET") {
+        if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
+        const pc = await env.SCHEDE.get("pc.json");
+        return new Response(pc ? pc.body : '{"stampa":false,"ultimo":0}', { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+      }
+      if (p === "/api/stampa" && req.method === "POST") {
+        if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
+        const { id, copie } = await req.json().catch(() => ({}));
+        const n = Math.max(1, Math.min(10, parseInt(copie, 10) || 1));
+        if (typeof id !== "string" || !/^[a-f0-9]{12}$/.test(id)) return json({ errore: "scheda" }, 400, cors);
+        if (!(await env.SCHEDE.head(`schede/${id}/scheda.pdf`))) return json({ errore: "scheda" }, 404, cors);
+        const lavoro = Date.now().toString(36) + "-" + crypto.randomUUID().slice(0, 8);
+        const dati = { lavoro, id, copie: n, creata: Date.now(), stato: "in_coda" };
+        await env.SCHEDE.put(`coda/${lavoro}.json`, JSON.stringify(dati), { httpMetadata: { contentType: "application/json" } });
+        return json(dati, 200, cors);
+      }
+      if (p.startsWith("/api/stampa/") && req.method === "GET") {
+        if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
+        const lavoro = p.slice("/api/stampa/".length);
+        if (!/^[a-z0-9-]{6,40}$/.test(lavoro)) return json({ errore: "lavoro" }, 400, cors);
+        const obj = await env.SCHEDE.get(`coda/${lavoro}.json`);
+        return new Response(obj ? obj.body : '{"stato":"sconosciuto"}', { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+      }
       if (p.startsWith("/api/sync")) return await sync(req, env, url, cors);
       return new Response("Magrini produzione", { headers: cors });
     } catch (e) {
@@ -55,12 +78,19 @@ async function sync(req, env, url, cors) {
   if (!env.SYNC_KEY || !(await uguali(chiave, env.SYNC_KEY))) return json({ errore: "chiave" }, 401, cors);
   const key = decodeURIComponent(url.pathname.replace(/^\/api\/sync\/?/, ""));
   if (req.method === "GET" && key === "") {
-    // elenco degli oggetti presenti, per il riallineamento
+    // elenco degli oggetti (con prefisso facoltativo, es. ?prefisso=coda/)
+    const prefix = url.searchParams.get("prefisso") || undefined;
     const out = []; let cursor;
-    do { const l = await env.SCHEDE.list({ cursor, limit: 1000 }); l.objects.forEach((o) => out.push(o.key)); cursor = l.truncated ? l.cursor : undefined; } while (cursor);
+    do { const l = await env.SCHEDE.list({ prefix, cursor, limit: 1000 }); l.objects.forEach((o) => out.push(o.key)); cursor = l.truncated ? l.cursor : undefined; } while (cursor);
     return json({ chiavi: out }, 200, cors);
   }
-  if (!(key === "index.json" || key.startsWith("schede/"))) return json({ errore: "percorso" }, 400, cors);
+  if (!(key === "index.json" || key === "pc.json" || key.startsWith("schede/") || key.startsWith("coda/"))) return json({ errore: "percorso" }, 400, cors);
+  if (req.method === "GET") {
+    const obj = await env.SCHEDE.get(key);
+    if (!obj) return json({ errore: "non trovato" }, 404, cors);
+    const h = new Headers(cors); obj.writeHttpMetadata(h);
+    return new Response(obj.body, { headers: h });
+  }
   if (req.method === "PUT") {
     const tipo = req.headers.get("content-type") || "application/octet-stream";
     await env.SCHEDE.put(key, req.body, { httpMetadata: { contentType: tipo } });
