@@ -11,7 +11,7 @@ Installazione (una volta sola, sul PC dell'ufficio)
 1. Installa Python da python.org (spunta "Add python.exe to PATH").
 2. Installa LibreOffice da libreoffice.org (percorso standard).
 3. Copia questa cartella in C:\MagriniSchede
-4. Verifica che config.ini abbia indirizzo_funzione e chiave_sync compilati.
+4. Apri config.ini con il Blocco note e al posto di INCOLLA_QUI_LA_CHIAVE incolla la CHIAVE_SYNC (dal gestore password), poi salva.
 5. Doppio clic su PROVA_ORA.bat: deve scrivere "Caricata: ..." per ogni scheda.
 6. Doppio clic su INSTALLA.bat: crea l'avvio automatico all'accensione.
 
