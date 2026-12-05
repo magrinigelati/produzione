@@ -198,7 +198,7 @@ const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){ret
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let SCHEDE=[],agg='',token=null,tema=get('mg-tema','chiaro');if(tema!=='scuro')tema='chiaro';
 let filtro='Tutte',corrente=null,pin='',occupato=false,statoPC={stampa:false,ultimo:0};
-try{const t=JSON.parse(sessionStorage.getItem('mg-token')||'null');if(t&&t.exp*1000>Date.now())token=t.token}catch(e){}
+try{const t=JSON.parse(localStorage.getItem('mg-token')||'null');if(t&&t.exp*1000>Date.now())token=t.token}catch(e){}
 
 function applicaTema(){document.documentElement.dataset.tema=tema;const t=TEMI.find(x=>x.k===tema)||TEMI[0];
   $('btnTema').setAttribute('aria-label',tema==='chiaro'?'Passa al tema scuro':'Passa al tema chiaro');
@@ -218,7 +218,7 @@ $('tast').addEventListener('click',async e=>{const b=e.target.closest('button');
   if(pin.length<LUNG)return;
   occupato=true;$('pinMsg').textContent='Controllo…';
   try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin})});
-    if(r.ok){const d=await r.json();token=d.token;try{sessionStorage.setItem('mg-token',JSON.stringify(d))}catch(e){}pin='';punti();$('pinMsg').textContent='6 cifre, lo trovi in reparto';await carica();route()}
+    if(r.ok){const d=await r.json();token=d.token;try{localStorage.setItem('mg-token',JSON.stringify(d))}catch(e){}$('pinMsg').textContent='PIN corretto, carico le schede…';try{await carica()}catch(e){}route();pin='';punti();$('pinMsg').textContent='6 cifre, lo trovi in reparto'}
     else errore(r.status===401?'PIN non corretto, riprova':'Servizio non raggiungibile, riprova tra poco')}
   catch(err){errore('Nessuna connessione, controlla il WiFi o la rete dati')}
   occupato=false});
@@ -228,7 +228,7 @@ async function carica(){
   if(r.status===401){esci();return}
   const d=await r.json();SCHEDE=d.schede||[];agg=d.aggiornato||'';
   try{const st=await fetch(API+'/api/stato',{headers:{authorization:'Bearer '+token},cache:'no-store'});if(st.ok)statoPC=await st.json()}catch(e){}}
-function esci(){token=null;try{sessionStorage.removeItem('mg-token')}catch(e){}route()}
+function esci(){token=null;try{localStorage.removeItem('mg-token')}catch(e){}route()}
 
 // LISTA
 function chips(){const cart=['Tutte','Recenti',...[...new Set(SCHEDE.map(s=>s.cartella))].sort((a,b)=>a==='Generali'?-1:b==='Generali'?1:a.localeCompare(b))];
@@ -325,7 +325,7 @@ $('btnInstalla').addEventListener('click',async()=>{if(!richiesta)return;richies
 window.addEventListener('appinstalled',()=>$('installa').classList.remove('on'));
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 applicaTema();
-(async()=>{if(token){try{await carica()}catch(e){}}route()})();
+(async()=>{if(token){$('pin').hidden=true;try{await carica()}catch(e){}}route()})();
 }
 </script>
 </body>
