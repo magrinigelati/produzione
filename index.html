@@ -268,25 +268,27 @@ $('zX').addEventListener('click',()=>{$('zoom').hidden=true});
 
 // Stampa diretta: la richiesta va in coda e il PC dell'ufficio la stampa
 function scaricaPdf(){const prima=statoPC.stampa;statoPC.stampa=false;$('btnStampa').click();statoPC.stampa=prima}
-function fogliStampa(){const s=corrente;let n=1;
+function fogliStampa(){const s=corrente;const c=s.pagine.map(()=>1);
   const pcFermo=Date.now()-(statoPC.ultimo||0)>5*60*1000;
-  foglio(`<h3>Stampa scheda</h3><div class="nota">${esc((s.cod?s.cod+' · ':'')+s.nome)} · ${s.pagine.length} ${s.pagine.length===1?'pagina':'pagine'} A4</div>
-   <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0"><b>Copie</b>
-   <div class="copie"><button id="sMeno" aria-label="Una copia in meno">−</button><span id="sN">1</span><button id="sPiu" aria-label="Una copia in più">+</button></div></div>
+  foglio(`<h3>Stampa scheda</h3><div class="nota">${esc((s.cod?s.cod+' · ':'')+s.nome)}</div>
+   <div style="margin:14px 0 6px">${s.pagine.map((p,i)=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--lin)"><div><b>${esc(p.t)}</b><div class="nota">${esc(p.mr||'Pagina '+(i+1))}</div></div>
+   <div class="copie"><button data-m="${i}" aria-label="Una copia in meno">−</button><span id="sN${i}" style="min-width:36px;text-align:center;font-weight:800;font-size:18px">1</span><button data-p="${i}" aria-label="Una copia in più">+</button></div></div>`).join('')}</div>
+   <p class="nota" style="margin:6px 0 12px">Le copie uguali escono fronte retro, quelle in più solo fronte. Metti 0 per non stampare una pagina.</p>
    ${pcFermo?'<p class="nota" style="margin:0 0 12px">⚠️ Il PC dell\'ufficio in questo momento non risponde: la stampa partirà appena torna acceso.</p>':''}
    <button class="stampa" id="sInvia" style="width:100%">Invia alla stampante</button>
    <p id="sEsito" class="nota" style="text-align:center;margin:12px 0 4px;min-height:20px"></p>
    <button class="chiudi" id="sPdf">Scarica il PDF</button>`);
-  const agg=()=>{$('sN').textContent=n};
-  $('sMeno').onclick=()=>{n=Math.max(1,n-1);agg()};$('sPiu').onclick=()=>{n=Math.min(10,n+1);agg()};
+  const agg=()=>{c.forEach((x,i)=>$('sN'+i).textContent=x);$('sInvia').disabled=!c.some(x=>x>0)};
+  $('foglio').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const i=+b.dataset.m;c[i]=Math.max(0,c[i]-1);agg()});
+  $('foglio').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const i=+b.dataset.p;c[i]=Math.min(20,c[i]+1);agg()});
   $('sPdf').onclick=()=>{$('velo').hidden=true;scaricaPdf()};
-  $('sInvia').onclick=async()=>{const b=$('sInvia');b.disabled=true;b.textContent='Invio…';
-    try{const r=await fetch(API+'/api/stampa',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({id:s.id,copie:n})});
+  $('sInvia').onclick=async()=>{const b=$('sInvia');b.disabled=true;b.textContent='Invio…';const tot=c.reduce((x,y)=>x+y,0);
+    try{const r=await fetch(API+'/api/stampa',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({id:s.id,copie:c})});
       if(r.status===401){$('velo').hidden=true;esci();return}if(!r.ok)throw new Error();
       const {lavoro}=await r.json();b.textContent='In coda…';$('sEsito').textContent='Richiesta inviata, attendo la stampante…';
       for(let i=0;i<40;i++){await new Promise(x=>setTimeout(x,3000));if($('velo').hidden)return;
         const q=await fetch(API+'/api/stampa/'+lavoro,{headers:{authorization:'Bearer '+token},cache:'no-store'}).then(x=>x.json()).catch(()=>({}));
-        if(q.stato==='stampata'){b.textContent='Stampata ✓';$('sEsito').textContent=`${n} ${n===1?'copia stampata':'copie stampate'}. Ritira il foglio in stampante.`;return}
+        if(q.stato==='stampata'){b.textContent='Stampata ✓';$('sEsito').textContent=`${tot} ${tot===1?'pagina stampata':'pagine stampate'}. Ritira i fogli in stampante.`;return}
         if(q.stato==='errore'){b.textContent='Non stampata';$('sEsito').textContent='La stampante ha dato un errore. Riprova o scarica il PDF.';b.disabled=false;return}}
       b.textContent='In coda';$('sEsito').textContent='La richiesta è in coda: verrà stampata appena il PC dell\'ufficio risponde.'}
     catch(err){b.disabled=false;b.textContent='Invia alla stampante';$('sEsito').textContent='Invio non riuscito, controlla la connessione.'}}}

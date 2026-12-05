@@ -28,7 +28,7 @@ MINUTI = C.getint("ogni_minuti", 5)
 DPI = C.getint("dpi_anteprime", 110)
 PROVA_LOCALE = C.get("prova_cartella_locale", "").strip()  # solo per collaudo
 STAMPANTE = C.get("stampante", "").strip()  # vuoto = stampa diretta spenta
-SECONDI_CODA = C.getint("controllo_stampa_secondi", 20)
+SECONDI_CODA = C.getint("controllo_stampa_secondi", 10)
 FRONTE_RETRO = {"lungo": ",duplexlong", "corto": ",duplexshort", "no": ",simplex"}.get(C.get("fronte_retro", "lungo").strip().lower(), ",duplexlong")
 PAGINE_ATTESE = C.getint("pagine_attese", 2)
 def trova_sumatra():
@@ -243,12 +243,25 @@ def giro(dest):
     salva_stato(stato)
 
 # ---------- stampa diretta ----------
-def stampa_pdf(pdf: Path, copie: int):
+def stampa_pdf(pdf: Path, copie):
+    """copie: numero (tutta la scheda) oppure elenco per pagina, es. [3, 1].
+    Le copie comuni a tutte le pagine escono fronte retro; quelle in più di una pagina escono solo fronte."""
     sumatra = trova_sumatra()
     if not sumatra:
         raise RuntimeError("SumatraPDF non trovato")
-    subprocess.run([sumatra, "-print-to", STAMPANTE, "-print-settings", f"{copie}x,monochrome,fit{FRONTE_RETRO}", "-silent", str(pdf)],
-                   check=True, timeout=180, capture_output=True)
+    def lancia(pagine, n, lati):
+        if n <= 0: return
+        imp = f"{pagine},{n}x,monochrome,fit{lati}" if pagine else f"{n}x,monochrome,fit{lati}"
+        subprocess.run([sumatra, "-print-to", STAMPANTE, "-print-settings", imp, "-silent", str(pdf)],
+                       check=True, timeout=180, capture_output=True)
+    if not isinstance(copie, list):
+        lancia("", int(copie), FRONTE_RETRO); return
+    tot = len(fitz.open(pdf))
+    c = [int(x) for x in copie[:tot]] + [0] * max(0, tot - len(copie))
+    comuni = min(c) if c else 0
+    if comuni: lancia("", comuni, FRONTE_RETRO)
+    for i, x in enumerate(c):
+        lancia(str(i + 1), x - comuni, ",simplex")
 
 def segnala_pc(dest):
     pronta = bool(STAMPANTE and trova_sumatra())
@@ -273,7 +286,7 @@ def controlla_coda(dest):
             if not dati: raise RuntimeError("scheda non trovata")
             with tempfile.TemporaryDirectory() as t:
                 pdf = Path(t) / "scheda.pdf"; pdf.write_bytes(dati)
-                stampa_pdf(pdf, int(lavoro.get("copie", 1)))
+                stampa_pdf(pdf, lavoro.get("copie", 1))
             lavoro.update(stato="stampata", fatta=int(time.time() * 1000))
             log.info("Stampata scheda %s (%s copie) su %s", lavoro["id"], lavoro.get("copie"), STAMPANTE)
         except Exception as e:
