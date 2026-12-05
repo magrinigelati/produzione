@@ -29,6 +29,8 @@ DPI = C.getint("dpi_anteprime", 110)
 PROVA_LOCALE = C.get("prova_cartella_locale", "").strip()  # solo per collaudo
 STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
+ESCLUDI = ("copia di", "zzz")  # copie e modelli: non vanno nell'app
+VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -89,26 +91,29 @@ def riga_titolo(pagina):
                 return re.sub(r"\s+", " ", t)
     return ""
 
+def separa_formato(resto):
+    """Nome = tutta la riga del titolo senza i formati; formati (pezzi, litri, grammi) a parte."""
+    regole = [
+        (r"\bPZ\.?\s*(\d+)", lambda m: f"Pz. {m.group(1)}"),
+        (r"\bLT\.?\s*(\d+(?:[.,]\d+)?)", lambda m: f"Lt. {m.group(1)}"),
+        (r"\b[Gg]\s?(\d{2,5})\b", lambda m: f"{m.group(1)} g"),
+        (r"\b(\d+(?:[.,]\d+)?)\s*(gr|g|kg|ml|cl)\b", lambda m: f"{m.group(1)} {m.group(2).lower().replace('gr', 'g')}"),
+    ]
+    parti, testo = [], resto
+    for rx, fmt in regole:
+        for m in list(re.finditer(rx, testo, re.I)):
+            parti.append(fmt(m))
+        testo = re.sub(rx, " ", testo, flags=re.I)
+    testo = re.sub(r"\s+", " ", testo).strip(" -–·.,")
+    return testo, " · ".join(dict.fromkeys(parti))
+
 def leggi_dati(doc, nome_file):
     tutto = " ".join(p.get_text() for p in doc)
     cod, nome, fmt = "", "", ""
     m = re.match(r"COD\.\s*(\d{3,6})\s+(.+)", riga_titolo(doc[0]) if len(doc) else "", re.I)
     if m:
         cod, resto = m.group(1), m.group(2).strip()
-        pz = re.search(r"\bPZ\.?\s*(\d+)", resto, re.I)
-        peso = re.search(r"(\d+[.,]?\d*)\s*(g|gr|kg|ml|lt)\b", resto, re.I)
-        lt = re.search(r"\bLT\.?\s*(\d+[.,]?\d*)", resto, re.I)
-        primi = [x.start() for x in (pz, peso, lt) if x]
-        nome = resto[:min(primi)] if primi else resto
-        coda = resto[min(primi):] if primi else ""
-        for x in (pz, peso, lt):
-            if x: coda = coda.replace(x.group(0), " ")
-        parti = []
-        if pz: parti.append(f"Pz. {pz.group(1)}")
-        if lt: parti.append(f"Lt. {lt.group(1)}")
-        if peso: parti.append(f"{peso.group(1)} {peso.group(2).lower()}")
-        if coda.strip(): parti.append(titolo_bello(coda))
-        fmt = " · ".join(parti)
+        nome, fmt = separa_formato(resto)
     nome = titolo_bello(nome) if nome else titolo_bello(Path(nome_file).stem.replace("_", " "))
     rev = re.search(r"Revisione\s*\d+\s*del\s*(\d{1,2}/\d{1,2}/\d{2,4})", tutto, re.I)
     pagine = []
@@ -144,7 +149,7 @@ def scansiona(noti):
     for root, _dirs, files in os.walk(CARTELLA):
         for f in files:
             p = Path(root) / f
-            if f.startswith("~$") or p.suffix.lower() not in ESTENSIONI:
+            if f.startswith("~$") or p.suffix.lower() not in ESTENSIONI or f.lower().startswith(ESCLUDI):
                 continue
             rel = str(p.relative_to(CARTELLA))
             if (p.parent / ("~$" + f)).exists():
@@ -161,6 +166,9 @@ def giro(dest):
         log.warning("Cartella non raggiungibile: %s (salto il giro)", CARTELLA); return
     stato = carica_stato()
     noti = stato["file"]
+    if stato.get("versione") != VERSIONE_LETTURA:
+        for v in noti.values(): v["mtime"] = -1  # forza la rilettura di tutte le schede
+        stato["versione"] = VERSIONE_LETTURA
     trovati = scansiona(noti)
     if not trovati and noti:
         log.warning("Nessuna scheda trovata: probabile problema di rete, non cancello niente"); return
