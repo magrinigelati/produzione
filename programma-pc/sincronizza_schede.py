@@ -39,9 +39,9 @@ def trova_sumatra():
     return next((c for c in candidati if c and Path(c).exists()), "")
 STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
-ESCLUDI = ("copia di", "zzz")  # copie e modelli: non vanno nell'app
+ESCLUDI = ("copia di", "zzz", ".")  # copie, modelli e file generici (nome che inizia con il punto): non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
-VERSIONE_ADATTA = 3  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
+VERSIONE_ADATTA = 4  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -104,16 +104,26 @@ def _fogli_visibili(z: zipfile.ZipFile) -> int:
 
 def _riga_controllo_peso(z: zipfile.ZipFile, x: str):
     """Riga del foglio dove inizia il riquadro CONTROLLO PESO (None se non c'e)."""
-    righe = [int(r) for r in re.findall(r'<c r="[A-Z]+(\d+)"[^>]*t="inlineStr"[^>]*>\s*<is>\s*<t[^>]*>\s*CONTROLLO\s+PESO', x, re.I)]
+    # titolo "CONTROLLO PESO" o "SCHEDA CONTROLLO PESO"; in mancanza, il codice modulo "MR 08.16"
+    titolo = r"\s*(SCHEDA\s+(DI\s+)?)?CONTROLLO\s+(DEL\s+)?PESO\b"
+    riserva = r"\s*MR\s*08\.16\b"
+    righe, righe2 = [], []
+    for r, t in re.findall(r'<c r="[A-Z]+(\d+)"[^>]*t="inlineStr"[^>]*>\s*<is>\s*<t[^>]*>([^<]*)', x):
+        if re.match(titolo, t, re.I): righe.append(int(r))
+        elif re.match(riserva, t, re.I): righe2.append(int(r))
     try:
         ss = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")
         testi = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", ss, re.S)]
-        idx = {i for i, t in enumerate(testi) if re.match(r"\s*CONTROLLO\s+PESO\b", t, re.I)}
+        idx = {i for i, t in enumerate(testi) if re.match(titolo, t, re.I)}
+        idx2 = {i for i, t in enumerate(testi) if re.match(riserva, t, re.I)}
         for r, t, v in re.findall(r'<c r="[A-Z]+(\d+)"([^>]*)>\s*<v>(\d+)</v>', x):
             if 't="s"' in t and int(v) in idx:
                 righe.append(int(r))
+            elif 't="s"' in t and int(v) in idx2:
+                righe2.append(int(r))
     except KeyError:
         pass
+    righe = righe or righe2
     return min(righe) if righe else None
 
 def _adatta_foglio(x: str, altezza: int = 1, interruzione=None) -> str:
@@ -139,6 +149,26 @@ def _adatta_foglio(x: str, altezza: int = 1, interruzione=None) -> str:
         x = re.sub(r"(<pageSetup\b[^>]*?/>|<pageSetup\b.*?</pageSetup>)", lambda m: m.group(1) + salto, x, count=1, flags=re.S)
     return x
 
+def _scala_foglio(x: str, scala: int, interruzione: int) -> str:
+    """Scala fissa (in %) senza 'adatta a pagina', con salto pagina prima di `interruzione`."""
+    x = re.sub(r"<rowBreaks\b.*?</rowBreaks>|<rowBreaks\b[^>]*/>|<colBreaks\b.*?</colBreaks>|<colBreaks\b[^>]*/>", "", x, flags=re.S)
+    x = re.sub(r"<pageSetUpPr\b[^>]*/>", "", x)
+    salto = f'<rowBreaks count="1" manualBreakCount="1"><brk id="{interruzione - 1}" max="16383" man="1"/></rowBreaks>'
+    pulisci = lambda a: re.sub(r'\s*(scale|fitToWidth|fitToHeight)="[^"]*"', "", a)
+    if re.search(r"<pageSetup\b[^>]*?/>", x):
+        return re.sub(r"<pageSetup\b([^>]*?)\s*/>", lambda m: f'<pageSetup{pulisci(m.group(1))} scale="{scala}"/>' + salto, x, count=1)
+    if re.search(r"<pageMargins\b[^>]*/>", x):
+        return re.sub(r"(<pageMargins\b[^>]*/>)", lambda m: m.group(1) + f'<pageSetup scale="{scala}"/>' + salto, x, count=1)
+    return x
+
+def _riscrivi(copia: Path, dest: Path, fogli_xml, trasforma):
+    with zipfile.ZipFile(copia) as zi, zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zi.infolist():
+            dati = zi.read(it.filename)
+            if it.filename in fogli_xml:
+                dati = trasforma(dati.decode("utf-8")).encode("utf-8")
+            zo.writestr(it, dati)
+
 def converti_pdf(sorgente: Path, tmp: Path) -> Path:
     copia = tmp / ("scheda" + sorgente.suffix.lower())
     shutil.copy2(sorgente, copia)  # lavora su una copia: l'originale non si tocca
@@ -152,31 +182,42 @@ def converti_pdf(sorgente: Path, tmp: Path) -> Path:
     # troppe pagine: di solito LibreOffice usa caratteri un filo diversi da Excel e l'ultima riga
     # scivola su un foglio in piu. Riprovo con "adatta a 1 pagina" su ogni foglio (solo sulla copia).
     try:
-        adattata = tmp / "adattata.xlsx"
         with zipfile.ZipFile(copia) as zi:
             fogli = _fogli_visibili(zi)
             fogli_xml = [n for n in zi.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
             salto = None
             if fogli == 1 and len(fogli_xml) == 1:
-                # scheda e controllo peso nello stesso foglio: salto pagina prima di CONTROLLO PESO, adatta solo in larghezza
+                # scheda e controllo peso nello stesso foglio: salto pagina prima di CONTROLLO PESO
                 salto = _riga_controllo_peso(zi, zi.read(fogli_xml[0]).decode("utf-8"))
-            with zipfile.ZipFile(adattata, "w", zipfile.ZIP_DEFLATED) as zo:
-                for it in zi.infolist():
-                    dati = zi.read(it.filename)
-                    if it.filename in fogli_xml:
-                        dati = (_adatta_foglio(dati.decode("utf-8"), 0, salto) if salto else _adatta_foglio(dati.decode("utf-8"))).encode("utf-8")
-                    zo.writestr(it, dati)
-        pdf2 = _soffice_pdf(adattata, tmp)
-        with fitz.open(pdf2) as d:
-            pagine2 = len(d)
-            retro_ok = pagine2 == 2 and re.search(r"CONTROLLO\s+PESO", d[1].get_text(), re.I) is not None
-        if salto and retro_ok:
-            log.info("  %s: %d pagine -> 2 con salto pagina prima di CONTROLLO PESO (riga %d)", sorgente.name, pagine, salto)
-            return pdf2
-        if not salto and fogli >= 2 and pagine2 == fogli and pagine2 <= PAGINE_ATTESE:
-            log.info("  %s: %d pagine -> %d adattando ogni foglio a una pagina", sorgente.name, pagine, pagine2)
-            return pdf2
-        log.warning("  %s: adattata viene %d pagine (fogli visibili %d, riga controllo peso %s), tengo la versione normale", sorgente.name, pagine2, fogli, salto)
+
+        def prova(nome, trasforma):
+            dest = tmp / f"{nome}.xlsx"
+            _riscrivi(copia, dest, fogli_xml, trasforma)
+            out = _soffice_pdf(dest, tmp)
+            with fitz.open(out) as d:
+                ok = len(d) == 2 and re.search(r"CONTROLLO\s+(DEL\s+)?PESO|MR\s*08\.16", d[1].get_text(), re.I) is not None
+                return out, len(d), ok
+
+        if salto:
+            # 1) adatta in larghezza; 2) se una parte e ancora troppo alta, scala fissa via via piu piccola
+            out, n2, ok = prova("adattata", lambda x: _adatta_foglio(x, 0, salto))
+            if ok:
+                log.info("  %s: %d pagine -> 2 con salto pagina prima di CONTROLLO PESO (riga %d)", sorgente.name, pagine, salto)
+                return out
+            for scala in (95, 90, 85, 80, 75, 70, 65, 60):
+                out, n2, ok = prova(f"scala{scala}", lambda x, sc=scala: _scala_foglio(x, sc, salto))
+                if ok:
+                    log.info("  %s: %d pagine -> 2 con salto pagina prima di CONTROLLO PESO (riga %d) e scala %d%%", sorgente.name, pagine, salto, scala)
+                    return out
+            log.warning("  %s: non entra in 2 pagine nemmeno al 60%%, tengo la versione normale", sorgente.name)
+        elif fogli >= 2:
+            out, n2, _ = prova("adattata", _adatta_foglio)
+            if n2 == fogli and n2 <= PAGINE_ATTESE:
+                log.info("  %s: %d pagine -> %d adattando ogni foglio a una pagina", sorgente.name, pagine, n2)
+                return out
+            log.warning("  %s: adattata viene %d pagine con %d fogli, tengo la versione normale", sorgente.name, n2, fogli)
+        else:
+            log.warning("  %s: non trovo dove inizia il controllo peso (fogli visibili %d), tengo la versione normale", sorgente.name, fogli)
     except Exception as e:
         log.warning("  adattamento non riuscito su %s: %s", sorgente.name, e)
     return pdf
