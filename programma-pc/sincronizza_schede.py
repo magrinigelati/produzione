@@ -41,7 +41,7 @@ STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz")  # copie e modelli: non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
-VERSIONE_ADATTA = 2  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
+VERSIONE_ADATTA = 3  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -158,13 +158,13 @@ def converti_pdf(sorgente: Path, tmp: Path) -> Path:
             fogli_xml = [n for n in zi.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
             salto = None
             if fogli == 1 and len(fogli_xml) == 1:
-                # scheda e controllo peso nello stesso foglio: salto pagina prima di CONTROLLO PESO, 2 pagine in altezza
+                # scheda e controllo peso nello stesso foglio: salto pagina prima di CONTROLLO PESO, adatta solo in larghezza
                 salto = _riga_controllo_peso(zi, zi.read(fogli_xml[0]).decode("utf-8"))
             with zipfile.ZipFile(adattata, "w", zipfile.ZIP_DEFLATED) as zo:
                 for it in zi.infolist():
                     dati = zi.read(it.filename)
                     if it.filename in fogli_xml:
-                        dati = (_adatta_foglio(dati.decode("utf-8"), 2, salto) if salto else _adatta_foglio(dati.decode("utf-8"))).encode("utf-8")
+                        dati = (_adatta_foglio(dati.decode("utf-8"), 0, salto) if salto else _adatta_foglio(dati.decode("utf-8"))).encode("utf-8")
                     zo.writestr(it, dati)
         pdf2 = _soffice_pdf(adattata, tmp)
         with fitz.open(pdf2) as d:
