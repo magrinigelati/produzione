@@ -383,6 +383,21 @@ def segnala_pc(dest):
     pronta = bool(STAMPANTE and trova_sumatra())
     dest.metti("pc.json", json.dumps({"ultimo": int(time.time() * 1000), "stampa": pronta}).encode(), "application/json")
 
+def lavori_in_stampante():
+    """Quanti lavori ci sono nella coda di Windows della stampante (None se non si riesce a leggerla)."""
+    if os.name != "nt":
+        return None
+    nome = STAMPANTE.replace("'", "''")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"(Get-PrintJob -PrinterName '{nome}' -ErrorAction Stop | Measure-Object).Count"],
+                           capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+    except Exception:
+        return None
+
+SECONDI_ATTESA_STAMPANTE = 90  # oltre: la stampante non ha preso il foglio (spenta, in errore, carta finita...)
+
 def controlla_coda(dest):
     if not STAMPANTE:
         return
@@ -392,6 +407,14 @@ def controlla_coda(dest):
         except Exception:
             continue
         eta_ore = (time.time() * 1000 - lavoro.get("creata", 0)) / 3600000
+        if lavoro.get("stato") == "attesa_stampante" and eta_ore <= 12:
+            # gia mandata a Windows: controllo se nel frattempo la stampante l'ha presa
+            n = lavori_in_stampante()
+            if n is not None and n <= lavoro.get("prima", 0):
+                lavoro.update(stato="stampata", fatta=int(time.time() * 1000))
+                dest.metti(chiave, json.dumps(lavoro).encode(), "application/json")
+                log.info("Stampata (dopo attesa) scheda %s", lavoro.get("id"))
+            continue
         if lavoro.get("stato") != "in_coda":
             if eta_ore > 24: dest.togli(chiave)  # pulizia delle richieste vecchie
             continue
@@ -400,11 +423,26 @@ def controlla_coda(dest):
         try:
             dati = dest.leggi(f"schede/{lavoro['id']}/scheda.pdf")
             if not dati: raise RuntimeError("scheda non trovata")
+            prima = lavori_in_stampante()
             with tempfile.TemporaryDirectory() as t:
                 pdf = Path(t) / "scheda.pdf"; pdf.write_bytes(dati)
                 stampa_pdf(pdf, lavoro.get("copie", 1))
-            lavoro.update(stato="stampata", fatta=int(time.time() * 1000))
-            log.info("Stampata scheda %s (%s copie) su %s", lavoro["id"], lavoro.get("copie"), STAMPANTE)
+            if prima is None:  # coda di Windows non leggibile: mi fido dell'invio
+                lavoro.update(stato="stampata", fatta=int(time.time() * 1000))
+            else:
+                lavoro.update(stato="inviata", prima=prima)
+                dest.metti(chiave, json.dumps(lavoro).encode(), "application/json")
+                fine = time.time() + SECONDI_ATTESA_STAMPANTE
+                while time.time() < fine:
+                    time.sleep(4)
+                    n = lavori_in_stampante()
+                    if n is not None and n <= prima:
+                        lavoro.update(stato="stampata", fatta=int(time.time() * 1000)); break
+                else:
+                    lavoro.update(stato="attesa_stampante")
+                    log.warning("La stampante non ha ancora preso la scheda %s: resta nella coda di Windows", lavoro["id"])
+            if lavoro["stato"] == "stampata":
+                log.info("Stampata scheda %s (%s copie) su %s", lavoro["id"], lavoro.get("copie"), STAMPANTE)
         except Exception as e:
             lavoro.update(stato="errore", messaggio=str(e)[:200])
             log.error("Stampa non riuscita per %s: %s", chiave, e)

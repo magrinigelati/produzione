@@ -315,6 +315,8 @@ function fogliStampa(){const s=corrente;let n=1;const fr=s.pagine.length>1;
       for(let i=0;i<40;i++){await new Promise(x=>setTimeout(x,3000));if($('velo').hidden)return;
         const q=await fetch(API+'/api/stampa/'+lavoro,{headers:{authorization:'Bearer '+token},cache:'no-store'}).then(x=>x.json()).catch(()=>({}));
         if(q.stato==='stampata'){b.textContent='Stampata ✓';$('sEsito').textContent=`${tot} ${tot===1?'copia stampata':'copie stampate'}${fr?' fronte retro':''}. Ritira i fogli in stampante.`;return}
+        if(q.stato==='inviata'){b.textContent='In stampa…';$('sEsito').textContent='Inviata alla stampante, attendo che esca il foglio…'}
+        if(q.stato==='attesa_stampante'){b.textContent='In attesa';$('sEsito').textContent='La stampante non risponde (spenta, in stand-by o senza carta). Il foglio uscirà appena torna attiva: se non esce, avvisa l\'ufficio.';return}
         if(q.stato==='errore'){b.textContent='Non stampata';$('sEsito').textContent='La stampante ha dato un errore. Riprova o scarica il PDF.';b.disabled=false;return}}
       b.textContent='In coda';$('sEsito').textContent='La richiesta è in coda: verrà stampata appena il PC dell\'ufficio risponde.'}
     catch(err){b.disabled=false;b.textContent='Invia alla stampante';$('sEsito').textContent='Invio non riuscito, controlla la connessione.'}}}
