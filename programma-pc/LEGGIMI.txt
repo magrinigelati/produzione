@@ -2,30 +2,46 @@ SINCRONIZZAZIONE SCHEDE DI PRODUZIONE - MAGRINI
 ================================================
 
 Cosa fa
-Ogni 5 minuti controlla la cartella \\192.168.44.10\magrini\SCHEDE DI PRODUZIONE
-(e le sottocartelle). Le schede nuove o modificate le converte in PDF e anteprime
-e le carica online per l'app della produzione. Le schede tolte dalla cartella
-spariscono anche dall'app. La cartella sul server viene SOLO LETTA.
+- Ogni 5 minuti controlla \\192.168.44.10\magrini\SCHEDE DI PRODUZIONE (e le sottocartelle,
+  che nell'app diventano le cartelle clienti). La cartella sul server viene SOLO LETTA.
+- Le schede nuove o modificate le converte in PDF e anteprime e le carica online.
+  Le schede tolte dalla cartella spariscono anche dall'app.
+- Non vengono caricati i file che iniziano con "Copia di", "ZZZ" o con il punto (es. .GENERICO).
+- Ogni 10 secondi controlla se dall'app e' arrivata una richiesta di stampa.
 
-Installazione (una volta sola, sul PC dell'ufficio)
-1. Installa Python da python.org (spunta "Add python.exe to PATH").
-2. Installa LibreOffice da libreoffice.org (percorso standard).
-3. Copia questa cartella in C:\MagriniSchede
-4. Apri config.ini con il Blocco note e al posto di INCOLLA_QUI_LA_CHIAVE incolla la CHIAVE_SYNC (dal gestore password), poi salva.
-5. Doppio clic su PROVA_ORA.bat: deve scrivere "Caricata: ..." per ogni scheda.
-6. Doppio clic su INSTALLA.bat: crea l'avvio automatico all'accensione.
+Dove si trova
+C:\Users\Alfonso\MagriniSchede  (sincronizza_schede.py, config.ini, file .bat, sincronizza.log, stato.json)
+
+Installazione / riavvio
+1. Servono Python (con "Add python.exe to PATH") e LibreOffice (percorso standard).
+2. config.ini: al posto di INCOLLA_QUI_LA_CHIAVE va la CHIAVE_SYNC (gestore password).
+3. Doppio clic su INSTALLA.bat: mette l'avvio automatico nella cartella Esecuzione automatica
+   dell'utente (non servono permessi di amministratore) e avvia il programma in background.
+4. Per riavviarlo dopo una modifica: Windows+R ->  taskkill /im pythonw.exe /f  -> poi INSTALLA.bat.
+   Gira una sola copia alla volta: se lo apri due volte, la seconda si chiude da sola.
+5. PROVA_ORA.bat fa un solo giro con la finestra aperta (utile per le prove).
+6. DISINSTALLA.bat toglie l'avvio automatico.
+
+Schede su troppe pagine
+LibreOffice usa caratteri un filo diversi da Excel e a volte l'ultima riga scivola su una
+pagina in piu'. Se una scheda viene piu' di 2 pagine il programma la riconverte (solo sulla copia):
+- scheda e controllo peso nello stesso foglio: salto pagina prima di "CONTROLLO PESO"
+  (o "SCHEDA CONTROLLO PESO", o il codice MR 08.16), adattata in larghezza; se una parte
+  e' ancora troppo alta, la rimpicciolisce a passi del 5% (fino al 60%);
+- due fogli separati: adatta ogni foglio a una pagina.
+Nel registro: "3 pagine -> 2 ..." = sistemata;  "tengo la versione normale" = da guardare a mano.
+
+Stampa diretta dall'app
+- SumatraPDF installato per l'utente (winget install SumatraPDF.SumatraPDF --scope user).
+- config.ini:  stampante = KONICA MINOLTA Universal PCL   e   fronte_retro = corto
+  (se il retro esce capovolto: lungo).
+- Ogni copia = un foglio fronte retro (scheda + controllo peso), bianco e nero, adattata ai margini;
+  le schede di una sola pagina escono solo fronte.
+- Il programma controlla la coda di Windows: se la stampante non prende il foglio entro 90 secondi
+  l'app avvisa "La stampante non risponde"; la stampa resta in coda ed esce quando torna attiva.
+- Richieste piu' vecchie di 12 ore non vengono stampate.
 
 Note
-- Se una scheda è aperta in Excel, resta la versione precedente finché non la chiudi.
-- Se il server non è raggiungibile, il giro viene saltato e non si cancella niente.
-- Registro delle operazioni: sincronizza.log
-- Per togliere tutto: DISINSTALLA.bat
+- Se una scheda e' aperta in Excel resta la versione precedente finche' non la chiudi.
+- Se il server non e' raggiungibile il giro viene saltato e non si cancella niente.
 - config.ini contiene la chiave di caricamento: non condividerla.
-
-Stampa diretta dal telefono (facoltativa)
-1. Installa SumatraPDF: in PowerShell  winget install SumatraPDF.SumatraPDF
-2. Installa sul PC la stampante di produzione e annota il nome esatto
-   (Impostazioni > Bluetooth e dispositivi > Stampanti e scanner).
-3. In config.ini scrivi quel nome dopo  stampante =  e scegli fronte_retro (lungo, corto, no).
-4. Riavvia il programma (o il PC). Nell'app il pulsante Stampa manda la scheda
-   direttamente alla stampante, in bianco e nero, adattata ai margini, fronte retro.
