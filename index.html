@@ -98,9 +98,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 .cerca{display:block;position:relative;margin-top:-34px;z-index:2}
 .cerca input{width:100%;height:60px;border-radius:18px;border:1px solid var(--lin);background:var(--sup);color:var(--ink);font:inherit;font-size:17px;padding:0 18px 0 52px;box-shadow:0 10px 30px rgba(20,31,74,.12)}
 .cerca svg{position:absolute;left:18px;top:19px;width:22px;height:22px;color:var(--mut)}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px;scrollbar-width:none}
-.chips button{flex:none;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--lin);background:var(--sup);font-size:15px;font-weight:500}
-.chips button.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.chips{position:relative;margin:14px 0 4px}
+.chips select{appearance:none;-webkit-appearance:none;width:100%;height:48px;padding:0 44px 0 16px;border-radius:14px;border:1.5px solid var(--acc);background:var(--sup);color:var(--ink);font:inherit;font-size:16px;font-weight:600}
+.chips::after{content:"";position:absolute;right:18px;top:50%;width:9px;height:9px;border-right:2.5px solid var(--acc);border-bottom:2.5px solid var(--acc);transform:translateY(-70%) rotate(45deg);pointer-events:none}
 .conta{margin:14px 2px 10px;font-size:14px;color:var(--mut)}
 .griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px}
 .card{display:flex;gap:14px;align-items:center;text-align:left;width:100%;padding:14px;border-radius:20px;border:1px solid var(--lin);background:var(--sup);transition:transform .15s}
@@ -121,7 +121,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" type="search" placeholder="Codice, prodotto o materia prima" autocomplete="off" aria-label="Cerca scheda">
   </label>
-  <div class="chips" id="chips"></div>
+  <div class="chips"><select id="chips" aria-label="Cartella"></select></div>
   <div class="conta" id="conta"></div>
   <div class="griglia" id="griglia"></div>
   <div class="sync" id="sync"></div>
@@ -232,12 +232,15 @@ function esci(){token=null;try{localStorage.removeItem('mg-token')}catch(e){}rou
 
 // LISTA
 function chips(){const cart=['Tutte','Recenti',...[...new Set(SCHEDE.map(s=>s.cartella))].sort((a,b)=>a==='Generali'?-1:b==='Generali'?1:a.localeCompare(b))];
-  $('chips').innerHTML=cart.map(c=>`<button class="${c===filtro?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}
-$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filtro=b.dataset.c;chips();lista()});
+  if(!cart.includes(filtro))filtro='Tutte';
+  const quante=c=>c==='Tutte'?SCHEDE.length:c==='Recenti'?null:SCHEDE.filter(s=>s.cartella===c).length;
+  $('chips').innerHTML=cart.map(c=>{const n=quante(c);return `<option value="${esc(c)}"${c===filtro?' selected':''}>${c==='Tutte'?'Tutte le cartelle':esc(c)}${n!==null?' ('+n+')':''}</option>`}).join('')}
+$('chips').addEventListener('change',e=>{filtro=e.target.value;lista()});
+const perNome=(a,b)=>(a.nome||a.file).localeCompare(b.nome||b.file,'it',{numeric:true,sensitivity:'base'})||String(a.cod).localeCompare(String(b.cod),'it',{numeric:true});
 function lista(){const q=norm($('q').value.trim());const rec=get('mg-recenti',[]);
   let r=SCHEDE.filter(s=>!q||norm([s.cod,s.nome,s.fmt,s.cartella,s.file,s.testo].join(' ')).includes(q));
   if(filtro==='Recenti')r=rec.map(id=>r.find(s=>s.id===id)).filter(Boolean);
-  else if(filtro!=='Tutte')r=r.filter(s=>s.cartella===filtro);
+  else{if(filtro!=='Tutte')r=r.filter(s=>s.cartella===filtro);r=r.slice().sort(perNome)}
   $('conta').textContent=r.length===1?'1 scheda':r.length+' schede';
   $('griglia').innerHTML=r.length?r.map(s=>`<button class="card" data-id="${esc(s.id)}">
     <div class="cod"><div><small>COD.</small><b>${esc(s.cod||'·')}</b></div></div>
