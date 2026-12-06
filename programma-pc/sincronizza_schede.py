@@ -8,7 +8,7 @@ Uso:
   pythonw sincronizza_schede.py            -> ciclo continuo (ogni N minuti)
   python  sincronizza_schede.py --una-volta -> un solo giro, utile per prova
 """
-import configparser, hashlib, io, json, logging, os, re, shutil, subprocess, sys, tempfile, time
+import configparser, hashlib, io, json, logging, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -41,6 +41,7 @@ STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz")  # copie e modelli: non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
+VERSIONE_ADATTA = 1  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -87,16 +88,67 @@ class Locale(Destinazione):  # collaudo senza internet
 
 
 # ---------- lettura scheda ----------
-def converti_pdf(sorgente: Path, tmp: Path) -> Path:
-    copia = tmp / ("scheda" + sorgente.suffix.lower())
-    shutil.copy2(sorgente, copia)  # lavora su una copia: l'originale non si tocca
+def _soffice_pdf(copia: Path, tmp: Path) -> Path:
     profilo = (tmp / "lo_profilo").as_uri()
     subprocess.run([SOFFICE, f"-env:UserInstallation={profilo}", "--headless", "--norestore",
                     "--convert-to", "pdf", "--outdir", str(tmp), str(copia)],
                    check=True, timeout=180, capture_output=True)
-    pdf = tmp / "scheda.pdf"
+    pdf = tmp / (copia.stem + ".pdf")
     if not pdf.exists():
         raise RuntimeError("conversione PDF non riuscita")
+    return pdf
+
+def _fogli_visibili(z: zipfile.ZipFile) -> int:
+    wb = z.read("xl/workbook.xml").decode("utf-8", "replace")
+    return sum(1 for t in re.findall(r"<sheet\b[^>]*>", wb) if not re.search(r'state="(hidden|veryHidden)"', t))
+
+def _adatta_foglio(x: str) -> str:
+    """Imposta 'adatta a 1 pagina' (larghezza e altezza) su un foglio, come in Excel > Layout di pagina."""
+    x = re.sub(r"<rowBreaks\b.*?</rowBreaks>|<rowBreaks\b[^>]*/>|<colBreaks\b.*?</colBreaks>|<colBreaks\b[^>]*/>", "", x, flags=re.S)
+    if re.search(r"<pageSetUpPr\b", x):
+        x = re.sub(r"<pageSetUpPr\b([^>]*?)\s*/>", lambda m: "<pageSetUpPr" + re.sub(r'\s*fitToPage="[^"]*"', "", m.group(1)) + ' fitToPage="1"/>', x)
+    elif re.search(r"<sheetPr\b[^>]*/>", x):
+        x = re.sub(r"<sheetPr\b([^>]*?)\s*/>", r'<sheetPr\1><pageSetUpPr fitToPage="1"/></sheetPr>', x, count=1)
+    elif "</sheetPr>" in x:
+        x = x.replace("</sheetPr>", '<pageSetUpPr fitToPage="1"/></sheetPr>', 1)
+    else:
+        x = re.sub(r"(<worksheet\b[^>]*>)", r'\1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>', x, count=1)
+    if re.search(r"<pageSetup\b", x):
+        x = re.sub(r"<pageSetup\b([^>]*?)\s*(/?)>", lambda m: "<pageSetup" + re.sub(r'\s*(fitToWidth|fitToHeight)="[^"]*"', "", m.group(1)) + ' fitToWidth="1" fitToHeight="1"' + m.group(2) + ">", x, count=1)
+    elif re.search(r"<pageMargins\b[^>]*/>", x):
+        x = re.sub(r"(<pageMargins\b[^>]*/>)", r'\1<pageSetup fitToWidth="1" fitToHeight="1"/>', x, count=1)
+    return x
+
+def converti_pdf(sorgente: Path, tmp: Path) -> Path:
+    copia = tmp / ("scheda" + sorgente.suffix.lower())
+    shutil.copy2(sorgente, copia)  # lavora su una copia: l'originale non si tocca
+    pdf = _soffice_pdf(copia, tmp)
+    if copia.suffix != ".xlsx":
+        return pdf
+    with fitz.open(pdf) as d:
+        pagine = len(d)
+    if pagine <= PAGINE_ATTESE:
+        return pdf
+    # troppe pagine: di solito LibreOffice usa caratteri un filo diversi da Excel e l'ultima riga
+    # scivola su un foglio in piu. Riprovo con "adatta a 1 pagina" su ogni foglio (solo sulla copia).
+    try:
+        adattata = tmp / "adattata.xlsx"
+        with zipfile.ZipFile(copia) as zi:
+            fogli = _fogli_visibili(zi)
+            with zipfile.ZipFile(adattata, "w", zipfile.ZIP_DEFLATED) as zo:
+                for it in zi.infolist():
+                    dati = zi.read(it.filename)
+                    if re.match(r"xl/worksheets/sheet\d+\.xml$", it.filename):
+                        dati = _adatta_foglio(dati.decode("utf-8")).encode("utf-8")
+                    zo.writestr(it, dati)
+        pdf2 = _soffice_pdf(adattata, tmp)
+        with fitz.open(pdf2) as d:
+            pagine2 = len(d)
+        if fogli >= 2 and pagine2 == fogli and pagine2 <= PAGINE_ATTESE:
+            log.info("  %s: %d pagine -> %d adattando ogni foglio a una pagina", sorgente.name, pagine, pagine2)
+            return pdf2
+    except Exception as e:
+        log.warning("  adattamento non riuscito su %s: %s", sorgente.name, e)
     return pdf
 
 def titolo_bello(s):
@@ -197,7 +249,8 @@ def giro(dest):
     cambiati = 0
     for rel, info in sorted(trovati.items()):
         vecchio = noti.get(rel)
-        if vecchio and vecchio["mtime"] == info["mtime"] and vecchio["size"] == info["size"]:
+        if vecchio and vecchio["mtime"] == info["mtime"] and vecchio["size"] == info["size"] \
+                and not (vecchio.get("npag", 0) > PAGINE_ATTESE and vecchio.get("adatta", 0) < VERSIONE_ADATTA):
             continue
         ident = hashlib.sha1(rel.lower().encode("utf-8")).hexdigest()[:12]
         try:
@@ -206,7 +259,7 @@ def giro(dest):
                 doc = fitz.open(pdf)
                 dati = leggi_dati(doc, rel)
                 imgs = anteprime(doc)
-                versione = str(info["mtime"])
+                versione = f"{info['mtime']}.{VERSIONE_ADATTA}"
                 dest.metti(f"schede/{ident}/scheda.pdf", pdf.read_bytes(), "application/pdf")
                 for i, b in enumerate(imgs):
                     dest.metti(f"schede/{ident}/p{i + 1}.webp", b, "image/webp")
@@ -214,7 +267,7 @@ def giro(dest):
                     dest.togli(f"schede/{ident}/p{i + 1}.webp")
                 doc.close()
             parti = Path(rel).parts
-            noti[rel] = {**info, "id": ident, "npag": len(imgs), "v": versione,
+            noti[rel] = {**info, "id": ident, "npag": len(imgs), "v": versione, "adatta": VERSIONE_ADATTA,
                          "cartella": titolo_bello(parti[0]) if len(parti) > 1 else "Generali",
                          "file": Path(rel).name, "aggiornata": datetime.fromtimestamp(info["mtime"]).strftime("%d/%m/%Y"),
                          **dati}
