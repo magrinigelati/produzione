@@ -182,12 +182,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 .chiudi{width:100%;height:52px;border-radius:16px;border:1px solid var(--lin);background:none;font-weight:700}
 .esito{display:flex;gap:14px;align-items:center;margin:14px 0 18px}
 .esito .ico{width:52px;height:52px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;flex:none}
-.zoom{position:fixed;inset:0;background:#1a1a1a;z-index:20;overflow:auto}
-.zoom img{width:240%;max-width:none;display:block;background:#fff}
+.zoom{position:fixed;inset:0;background:#1a1a1a;z-index:20;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}
+.zoom .area{display:flex;min-height:100%;min-width:100%;width:max-content}
+.zoom img{margin:auto;max-width:none;display:block;background:#fff;user-select:none;-webkit-user-select:none}
+.zoom .aiuto{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
 .zoom .x{position:fixed;top:14px;right:14px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:#111;font-size:26px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 </style>
 <div class="velo" id="velo" hidden><div class="foglio" id="foglio"></div></div>
-<div class="zoom" id="zoom" hidden><img id="zImg" alt=""><button class="x" id="zX" aria-label="Chiudi">×</button></div>
+<div class="zoom" id="zoom" hidden><div class="area"><img id="zImg" alt=""></div><div class="aiuto" id="zAiuto">Due dita o doppio tocco per ingrandire</div><button class="x" id="zX" aria-label="Chiudi">×</button></div>
 
 <script>
 {
@@ -275,7 +277,19 @@ function apri(s){corrente=s;
   $('pagine').scrollLeft=0;window.scrollTo(0,0)}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pagine').children[b.dataset.i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})});
 $('pagine').addEventListener('scroll',()=>{const p=$('pagine'),i=Math.round(p.scrollLeft/p.clientWidth);[...$('tabs').children].forEach((b,j)=>b.classList.toggle('on',j===i))},{passive:true});
-$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false;history.pushState({zoom:1},'')});
+$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false;zScala(1);$('zoom').scrollTo(0,0);$('zAiuto').style.opacity=1;setTimeout(()=>$('zAiuto').style.opacity=0,2500);history.pushState({zoom:1},'')});
+let zS=1;
+function zScala(n,cx,cy){const z=$('zoom'),im=$('zImg');n=Math.max(1,Math.min(5,n));
+  cx??=z.clientWidth/2;cy??=z.clientHeight/2;const fx=(z.scrollLeft+cx)/(im.offsetWidth||1),fy=(z.scrollTop+cy)/(im.offsetHeight||1);
+  zS=n;im.style.width=Math.round(z.clientWidth*n)+'px';z.scrollLeft=fx*im.offsetWidth-cx;z.scrollTop=fy*im.offsetHeight-cy}
+{let d0=0,s0=1,tap=0;const z=$('zoom');
+ const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ z.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);s0=zS}
+   else if(e.touches.length===1){const now=Date.now();if(now-tap<300){e.preventDefault();const t=e.touches[0];zScala(zS>1.4?1:2.5,t.clientX,t.clientY);tap=0}else tap=now}},{passive:false});
+ z.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();const t=e.touches;zScala(s0*dist(t)/d0,(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2)}},{passive:false});
+ z.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0});
+ z.addEventListener('dblclick',e=>zScala(zS>1.4?1:2.5,e.clientX,e.clientY));
+ window.addEventListener('resize',()=>{if(!z.hidden)zScala(zS)})}
 $('zX').addEventListener('click',()=>{if(history.state&&history.state.zoom)history.back();else $('zoom').hidden=true});
 window.addEventListener('popstate',()=>{if(!(history.state&&history.state.zoom))$('zoom').hidden=true});
 
