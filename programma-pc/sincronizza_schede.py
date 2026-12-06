@@ -343,6 +343,16 @@ def controlla_coda(dest):
 def main():
     dest = Locale(PROVA_LOCALE) if PROVA_LOCALE else Cloudflare()
     una = "--una-volta" in sys.argv
+    if not una:
+        # una sola copia alla volta: evita doppi caricamenti e doppie stampe
+        import socket
+        global _SENTINELLA
+        _SENTINELLA = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            _SENTINELLA.bind(("127.0.0.1", 47613))
+        except OSError:
+            log.info("Sincronizzazione gia in esecuzione, esco")
+            return
     log.info("Avvio sincronizzazione schede da %s", CARTELLA)
     if STAMPANTE:
         log.info("Stampa diretta attiva su: %s (SumatraPDF: %s)", STAMPANTE, trova_sumatra() or "NON TROVATO")

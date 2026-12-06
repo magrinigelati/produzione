@@ -13,8 +13,13 @@ for /f "delims=" %%i in ('python -c "import sys,os;print(os.path.join(os.path.di
 if not exist "%PYW%" (echo  ERRORE: pythonw.exe non trovato in "%PYW%". & pause & exit /b 1)
 echo  Uso: %PYW%
 echo  Creo l avvio automatico all accensione...
-schtasks /Create /TN "Magrini Schede Produzione" /TR "\"%PYW%\" \"%~dp0sincronizza_schede.py\"" /SC ONLOGON /RL LIMITED /F >nul
-schtasks /Run /TN "Magrini Schede Produzione" >nul
+schtasks /End /TN "Magrini Schede Produzione" >nul 2>nul
+schtasks /Delete /TN "Magrini Schede Produzione" /F >nul 2>nul
+set "LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Magrini Schede Produzione.lnk"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);$s.TargetPath=$env:PYW;$s.Arguments='\"%~dp0sincronizza_schede.py\"';$s.WorkingDirectory='%~dp0';$s.Save()" || (echo  ERRORE nella creazione dell avvio automatico. & pause & exit /b 1)
+if not exist "%LNK%" (echo  ERRORE: avvio automatico non creato. & pause & exit /b 1)
+echo  Avvio la sincronizzazione in background...
+start "" "%PYW%" "%~dp0sincronizza_schede.py"
 echo.
 echo  Fatto. La sincronizzazione parte da sola a ogni accensione del PC.
 echo  Il registro delle operazioni e in sincronizza.log in questa cartella.
