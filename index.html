@@ -264,8 +264,9 @@ function apri(s){corrente=s;
   $('pagine').scrollLeft=0;window.scrollTo(0,0)}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pagine').children[b.dataset.i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})});
 $('pagine').addEventListener('scroll',()=>{const p=$('pagine'),i=Math.round(p.scrollLeft/p.clientWidth);[...$('tabs').children].forEach((b,j)=>b.classList.toggle('on',j===i))},{passive:true});
-$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false});
-$('zX').addEventListener('click',()=>{$('zoom').hidden=true});
+$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false;history.pushState({zoom:1},'')});
+$('zX').addEventListener('click',()=>{if(history.state&&history.state.zoom)history.back();else $('zoom').hidden=true});
+window.addEventListener('popstate',()=>{if(!(history.state&&history.state.zoom))$('zoom').hidden=true});
 
 
 // Stampa diretta: la richiesta va in coda e il PC dell'ufficio la stampa
@@ -308,6 +309,7 @@ $('btnStampa').addEventListener('click',async e=>{
 $('indietro').addEventListener('click',()=>{location.hash='elenco'});
 
 async function route(){
+  if(!(history.state&&history.state.zoom))$('zoom').hidden=true;
   if(!token){$('pin').hidden=false;$('lista').hidden=$('scheda').hidden=$('barra').hidden=true;return}
   $('pin').hidden=true;
   const s=SCHEDE.find(x=>x.id===location.hash.slice(1));
