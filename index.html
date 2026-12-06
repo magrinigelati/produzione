@@ -185,11 +185,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 .zoom{position:fixed;inset:0;background:#1a1a1a;z-index:20;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}
 .zoom .area{display:flex;min-height:100%;min-width:100%;width:max-content}
 .zoom img{margin:auto;max-width:none;display:block;background:#fff;user-select:none;-webkit-user-select:none}
-.zoom .aiuto{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
+.zoom .zfr{position:fixed;top:50%;width:48px;height:48px;margin-top:-24px;border-radius:50%;border:0;background:rgba(255,255,255,.9);color:#111;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.zoom .zfr[disabled]{opacity:.25}.zoom #zPrec{left:10px}.zoom #zSucc{right:10px}
+.zoom .zpie{position:fixed;left:0;right:0;bottom:18px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.zoom .zpie b{color:#fff;font-size:14px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.zoom .punti{display:flex;gap:7px}.zoom .punti i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.4)}.zoom .punti i.on{background:#fff}
+.zoom .aiuto{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
 .zoom .x{position:fixed;top:14px;right:14px;width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:#111;font-size:26px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 </style>
 <div class="velo" id="velo" hidden><div class="foglio" id="foglio"></div></div>
-<div class="zoom" id="zoom" hidden><div class="area"><img id="zImg" alt=""></div><div class="aiuto" id="zAiuto">Due dita o doppio tocco per ingrandire</div><button class="x" id="zX" aria-label="Chiudi">×</button></div>
+<div class="zoom" id="zoom" hidden><div class="area"><img id="zImg" alt=""></div><div class="aiuto" id="zAiuto">Due dita o doppio tocco per ingrandire</div><button class="zfr" id="zPrec" aria-label="Pagina precedente"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button class="zfr" id="zSucc" aria-label="Pagina successiva"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><div class="zpie"><b id="zTit"></b><div class="punti" id="zPunti"></div></div><button class="x" id="zX" aria-label="Chiudi">×</button></div>
 
 <script>
 {
@@ -277,7 +282,20 @@ function apri(s){corrente=s;
   $('pagine').scrollLeft=0;window.scrollTo(0,0)}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pagine').children[b.dataset.i].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'})});
 $('pagine').addEventListener('scroll',()=>{const p=$('pagine'),i=Math.round(p.scrollLeft/p.clientWidth);[...$('tabs').children].forEach((b,j)=>b.classList.toggle('on',j===i))},{passive:true});
-$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zImg').src=img.src;$('zoom').hidden=false;zScala(1);$('zoom').scrollTo(0,0);$('zAiuto').style.opacity=1;setTimeout(()=>$('zAiuto').style.opacity=0,2500);history.pushState({zoom:1},'')});
+let zIdx=0;
+function zPagina(i){const imgs=[...$('pagine').querySelectorAll('img')];if(!imgs.length)return;zIdx=Math.max(0,Math.min(imgs.length-1,i));
+  $('zImg').src=imgs[zIdx].src;zScala(1);$('zoom').scrollTo(0,0);
+  const pg=(corrente&&corrente.pagine)||[];$('zTit').textContent=(pg[zIdx]&&pg[zIdx].t)||('Pagina '+(zIdx+1));
+  $('zPunti').innerHTML=imgs.length>1?imgs.map((_,j)=>`<i class="${j===zIdx?'on':''}"></i>`).join(''):'';
+  $('zPrec').hidden=$('zSucc').hidden=imgs.length<2;$('zPrec').disabled=zIdx===0;$('zSucc').disabled=zIdx===imgs.length-1;
+  const p=$('pagine');p.scrollLeft=zIdx*p.clientWidth}
+$('zPrec').addEventListener('click',()=>zPagina(zIdx-1));$('zSucc').addEventListener('click',()=>zPagina(zIdx+1));
+document.addEventListener('keydown',e=>{if($('zoom').hidden)return;if(e.key==='ArrowLeft')zPagina(zIdx-1);if(e.key==='ArrowRight')zPagina(zIdx+1)});
+{let x0=null,y0=0;const z=$('zoom');
+ z.addEventListener('touchstart',e=>{x0=e.touches.length===1&&zS<1.05?e.touches[0].clientX:null;y0=e.touches[0].clientY},{passive:true});
+ z.addEventListener('touchend',e=>{if(x0===null||e.touches.length)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;
+   if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)zPagina(zIdx+(dx<0?1:-1))})}
+$('pagine').addEventListener('click',e=>{const img=e.target.closest('img');if(!img)return;$('zoom').hidden=false;zPagina([...$('pagine').querySelectorAll('img')].indexOf(img));$('zAiuto').style.opacity=1;setTimeout(()=>$('zAiuto').style.opacity=0,2500);history.pushState({zoom:1},'')});
 let zS=1;
 function zScala(n,cx,cy){const z=$('zoom'),im=$('zImg');n=Math.max(1,Math.min(5,n));
   cx??=z.clientWidth/2;cy??=z.clientHeight/2;const fx=(z.scrollLeft+cx)/(im.offsetWidth||1),fy=(z.scrollTop+cy)/(im.offsetHeight||1);
