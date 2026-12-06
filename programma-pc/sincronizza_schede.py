@@ -42,7 +42,7 @@ ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz", ".")  # copie, modelli e file generici (nome che inizia con il punto): non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
 VERSIONE_ADATTA = 5
-VERSIONE_CODICE = 3  # se cambia, vengono rilette solo le schede senza codice  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
+VERSIONE_CODICE = 3  # se cambia, vengono rilette solo le schede senza codice
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
