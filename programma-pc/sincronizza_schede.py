@@ -28,7 +28,7 @@ MINUTI = C.getint("ogni_minuti", 5)
 DPI = C.getint("dpi_anteprime", 110)
 PROVA_LOCALE = C.get("prova_cartella_locale", "").strip()  # solo per collaudo
 STAMPANTE = C.get("stampante", "").strip()  # vuoto = stampa diretta spenta
-SECONDI_CODA = C.getint("controllo_stampa_secondi", 10)
+SECONDI_CODA = C.getint("controllo_stampa_secondi", 4)
 FRONTE_RETRO = {"lungo": ",duplexlong", "corto": ",duplexshort", "no": ",simplex"}.get(C.get("fronte_retro", "lungo").strip().lower(), ",duplexlong")
 PAGINE_ATTESE = C.getint("pagine_attese", 2)
 def trova_sumatra():
@@ -41,7 +41,7 @@ STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz", ".")  # copie, modelli e file generici (nome che inizia con il punto): non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
-VERSIONE_ADATTA = 4  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
+VERSIONE_ADATTA = 5  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -177,7 +177,10 @@ def converti_pdf(sorgente: Path, tmp: Path) -> Path:
         return pdf
     with fitz.open(pdf) as d:
         pagine = len(d)
-    if pagine <= PAGINE_ATTESE:
+        # anche su 2 pagine il salto puo cadere nel posto sbagliato: il controllo peso comincia gia sul fronte
+        salto_sbagliato = pagine >= 2 and re.search(r"MR\s*08\.16", d[0].get_text(), re.I) is not None \
+            and re.search(r"MR\s*08\.12", d[0].get_text(), re.I) is not None
+    if pagine <= PAGINE_ATTESE and not salto_sbagliato:
         return pdf
     # troppe pagine: di solito LibreOffice usa caratteri un filo diversi da Excel e l'ultima riga
     # scivola su un foglio in piu. Riprovo con "adatta a 1 pagina" su ogni foglio (solo sulla copia).
@@ -195,7 +198,8 @@ def converti_pdf(sorgente: Path, tmp: Path) -> Path:
             _riscrivi(copia, dest, fogli_xml, trasforma)
             out = _soffice_pdf(dest, tmp)
             with fitz.open(out) as d:
-                ok = len(d) == 2 and re.search(r"CONTROLLO\s+(DEL\s+)?PESO|MR\s*08\.16", d[1].get_text(), re.I) is not None
+                ok = len(d) == 2 and re.search(r"CONTROLLO\s+(DEL\s+)?PESO|MR\s*08\.16", d[1].get_text(), re.I) is not None \
+                    and re.search(r"MR\s*08\.16", d[0].get_text(), re.I) is None
                 return out, len(d), ok
 
         if salto:
@@ -265,8 +269,8 @@ def leggi_dati(doc, nome_file):
     for i, p in enumerate(doc):
         t = p.get_text().upper()
         mr = re.search(r"MR\s*\d+\.\d+", t)
-        if "CONTROLLO PESO" in t: tit = "Controllo peso"
-        elif "TRACCIABILIT" in t: tit = "Tracciabilità"
+        if re.search(r"MR\s*08\.12", t) or "TRACCIABILIT" in t: tit = "Tracciabilità"
+        elif re.search(r"MR\s*08\.16", t) or re.search(r"CONTROLLO\s+(DEL\s+)?PESO", t): tit = "Controllo peso"
         else: tit = f"Pagina {i + 1}"
         pagine.append({"t": tit, "mr": re.sub(r"\s+", " ", mr.group(0)) if mr else ""})
     cerca = re.sub(r"\s+", " ", tutto).lower()[:4000]
@@ -321,7 +325,8 @@ def giro(dest):
     for rel, info in sorted(trovati.items()):
         vecchio = noti.get(rel)
         if vecchio and vecchio["mtime"] == info["mtime"] and vecchio["size"] == info["size"] \
-                and not (vecchio.get("npag", 0) > PAGINE_ATTESE and vecchio.get("adatta", 0) < VERSIONE_ADATTA):
+                and not ((vecchio.get("npag", 0) > PAGINE_ATTESE or (vecchio.get("pagine") or [{}])[0].get("t") == "Controllo peso")
+                         and vecchio.get("adatta", 0) < VERSIONE_ADATTA):
             continue
         ident = hashlib.sha1(rel.lower().encode("utf-8")).hexdigest()[:12]
         try:
