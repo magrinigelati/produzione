@@ -41,7 +41,8 @@ STATO = BASE / "stato.json"
 ESTENSIONI = {".xls", ".xlsx", ".xlsm"}
 ESCLUDI = ("copia di", "zzz", ".")  # copie, modelli e file generici (nome che inizia con il punto): non vanno nell'app
 VERSIONE_LETTURA = 2  # se cambia, tutte le schede vengono rilette e ricaricate
-VERSIONE_ADATTA = 5  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
+VERSIONE_ADATTA = 5
+VERSIONE_CODICE = 3  # se cambia, vengono rilette solo le schede senza codice  # se cambia, vengono riconvertite solo le schede venute con troppe pagine
 
 logging.basicConfig(filename=BASE / "sincronizza.log", level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
@@ -233,11 +234,22 @@ def titolo_bello(s):
     return re.sub(r"([aeiouAEIOU])'(?=\s|$)", lambda m: {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù"}[m.group(1).lower()], t)
 
 def riga_titolo(pagina):
+    """Riga del titolo della scheda: "COD. 1234 NOME..." oppure, se manca "COD.", "1234 NOME..."
+    purche stia sopra "LOTTO DI PRODUZIONE" (sotto ci sono le righe degli ingredienti, anche loro col codice)."""
+    righe = []
     for b in pagina.get_text("dict")["blocks"]:
         for l in b.get("lines", []):
-            t = "".join(sp["text"] for sp in l["spans"]).strip()
-            if re.match(r"COD\.\s*\d{3,6}\s+\S", t, re.I):
-                return re.sub(r"\s+", " ", t)
+            t = re.sub(r"\s+", " ", "".join(sp["text"] for sp in l["spans"])).strip()
+            if t: righe.append((l["bbox"][1], t))
+    righe.sort()
+    lotto = min((y for y, t in righe if re.search(r"LOTTO\s+DI\s+PRODUZIONE", t, re.I)), default=None)
+    con_cod = [t for y, t in righe if re.match(r"COD\.?\s*\d{3,6}\s*[-\u2013.:]?\s*\S", t, re.I)]
+    if con_cod:
+        return con_cod[0]
+    if lotto is not None:
+        senza = [t for y, t in righe if y < lotto and re.match(r"\d{3,6}\s*[-\u2013.:]?\s*[A-Za-z]", t)]
+        if senza:
+            return senza[-1]
     return ""
 
 def separa_formato(resto):
@@ -259,7 +271,7 @@ def separa_formato(resto):
 def leggi_dati(doc, nome_file):
     tutto = " ".join(p.get_text() for p in doc)
     cod, nome, fmt = "", "", ""
-    m = re.match(r"COD\.\s*(\d{3,6})\s+(.+)", riga_titolo(doc[0]) if len(doc) else "", re.I)
+    m = re.match(r"(?:COD\.?\s*)?(\d{3,6})\s*[-\u2013.:]?\s*(.+)", riga_titolo(doc[0]) if len(doc) else "", re.I)
     if m:
         cod, resto = m.group(1), m.group(2).strip()
         nome, fmt = separa_formato(resto)
@@ -326,7 +338,8 @@ def giro(dest):
         vecchio = noti.get(rel)
         if vecchio and vecchio["mtime"] == info["mtime"] and vecchio["size"] == info["size"] \
                 and not ((vecchio.get("npag", 0) > PAGINE_ATTESE or (vecchio.get("pagine") or [{}])[0].get("t") == "Controllo peso")
-                         and vecchio.get("adatta", 0) < VERSIONE_ADATTA):
+                         and vecchio.get("adatta", 0) < VERSIONE_ADATTA) \
+                and not (not vecchio.get("cod") and vecchio.get("vcod", 0) < VERSIONE_CODICE):
             continue
         ident = hashlib.sha1(rel.lower().encode("utf-8")).hexdigest()[:12]
         try:
@@ -343,7 +356,7 @@ def giro(dest):
                     dest.togli(f"schede/{ident}/p{i + 1}.webp")
                 doc.close()
             parti = Path(rel).parts
-            noti[rel] = {**info, "id": ident, "npag": len(imgs), "v": versione, "adatta": VERSIONE_ADATTA,
+            noti[rel] = {**info, "id": ident, "npag": len(imgs), "v": versione, "adatta": VERSIONE_ADATTA, "vcod": VERSIONE_CODICE,
                          "cartella": titolo_bello(parti[0]) if len(parti) > 1 else "Generali",
                          "file": Path(rel).name, "aggiornata": datetime.fromtimestamp(info["mtime"]).strftime("%d/%m/%Y"),
                          **dati}
