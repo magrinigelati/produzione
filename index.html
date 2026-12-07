@@ -108,6 +108,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 .cartMenu hr{border:0;border-top:1px solid var(--lin);margin:4px 6px}
 .conta{margin:14px 2px 10px;font-size:14px;color:var(--mut)}
 .griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:6px}
+.riga{position:relative;border-radius:12px;overflow:hidden;touch-action:pan-y}
+.riga .dietro{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:800;font-size:14px;color:#fff;border-radius:12px}
+.riga .dietro span{display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+.riga.dx .dietro{background:var(--acc)}.riga.dx .dietro .apri{opacity:1}
+.riga.sx .dietro{background:#d97706}.riga.sx .dietro .arch{opacity:1;margin-left:auto}
+.riga.sx.ripr .dietro{background:#16a34a}
+.riga .card{position:relative;will-change:transform}.riga.trascina .card{transition:none}.riga:not(.trascina) .card{transition:transform .25s ease}
+.card .arch-data{color:#b45309;font-weight:600}
+.btn2{display:flex;gap:10px;margin-top:16px}.btn2 button{flex:1;height:52px;border-radius:16px;font-weight:800;font-size:16px}
+.btn2 .no{border:1px solid var(--lin);background:none;color:var(--ink)}.btn2 .si{border:0;background:#d97706;color:#fff}.btn2 .si.verde{background:#16a34a}
 .card{display:flex;gap:10px;align-items:center;text-align:left;width:100%;padding:8px 10px;border-radius:12px;border:1px solid var(--lin);background:var(--sup);transition:transform .15s}
 .card:active{transform:scale(.98)}
 .cod{flex:none;min-width:52px;height:36px;padding:0 6px;border-radius:9px;background:var(--tile);color:var(--tileInk);display:grid;place-items:center;text-align:center;line-height:1}
@@ -244,12 +254,13 @@ async function carica(){
 function esci(){token=null;try{localStorage.removeItem('mg-token')}catch(e){}route()}
 
 // LISTA
-function chips(){const cart=['Tutte','Recenti',...[...new Set(SCHEDE.map(s=>s.cartella))].sort((a,b)=>a==='Generali'?-1:b==='Generali'?1:a.localeCompare(b))];
+const VIVE=()=>SCHEDE.filter(s=>!s.arch),ARCH=()=>SCHEDE.filter(s=>s.arch);
+function chips(){const cart=['Tutte','Recenti',...[...new Set(VIVE().map(s=>s.cartella))].sort((a,b)=>a==='Generali'?-1:b==='Generali'?1:a.localeCompare(b)),'Archiviate'];
   if(!cart.includes(filtro))filtro='Tutte';
-  const quante=c=>c==='Tutte'?SCHEDE.length:c==='Recenti'?null:SCHEDE.filter(s=>s.cartella===c).length;
+  const quante=c=>c==='Tutte'?VIVE().length:c==='Recenti'?null:c==='Archiviate'?ARCH().length:VIVE().filter(s=>s.cartella===c).length;
   const nomeC=c=>c==='Tutte'?'Tutte le cartelle':c;
   $('cartLbl').textContent=nomeC(filtro);
-  $('chips').innerHTML=cart.map((c,i)=>{const n=quante(c);return (i===2?'<hr>':'')+`<button role="option" aria-selected="${c===filtro}" class="${c===filtro?'on':''}" data-c="${esc(c)}">${esc(nomeC(c))}${n!==null?`<span class="n">${n}</span>`:''}</button>`}).join('')}
+  $('chips').innerHTML=cart.map((c,i)=>{const n=quante(c);return (i===2||c==='Archiviate'?'<hr>':'')+`<button role="option" aria-selected="${c===filtro}" class="${c===filtro?'on':''}" data-c="${esc(c)}">${esc(nomeC(c))}${n!==null?`<span class="n">${n}</span>`:''}</button>`}).join('')}
 const menuCart=apri=>{$('chips').hidden=!apri;$('cartBtn').setAttribute('aria-expanded',apri)};
 $('cartBtn').addEventListener('click',e=>{e.stopPropagation();menuCart($('chips').hidden)});
 $('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filtro=b.dataset.c;menuCart(false);chips();lista()});
@@ -257,15 +268,18 @@ document.addEventListener('click',e=>{if(!e.target.closest('.chips'))menuCart(fa
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menuCart(false)});
 const perNome=(a,b)=>(a.nome||a.file).localeCompare(b.nome||b.file,'it',{numeric:true,sensitivity:'base'})||String(a.cod).localeCompare(String(b.cod),'it',{numeric:true});
 function lista(){const q=norm($('q').value.trim());const rec=get('mg-recenti',[]);
-  let r=SCHEDE.filter(s=>!q||norm([s.cod,s.nome,s.fmt,s.cartella,s.file,s.testo].join(' ')).includes(q));
+  const inArch=filtro==='Archiviate';
+  let r=(inArch?ARCH():VIVE()).filter(s=>!q||norm([s.cod,s.nome,s.fmt,s.cartella,s.file,s.testo].join(' ')).includes(q));
   if(filtro==='Recenti')r=rec.map(id=>r.find(s=>s.id===id)).filter(Boolean);
+  else if(inArch)r=r.slice().sort((a,b)=>b.arch-a.arch);
   else{if(filtro!=='Tutte')r=r.filter(s=>s.cartella===filtro);r=r.slice().sort(perNome)}
   $('conta').textContent=r.length===1?'1 scheda':r.length+' schede';
-  $('griglia').innerHTML=r.length?r.map(s=>`<button class="card" data-id="${esc(s.id)}">
+  const dataA=t=>new Date(t).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
+  $('griglia').innerHTML=r.length?r.map(s=>`<div class="riga${inArch?' ripr':''}" data-id="${esc(s.id)}"><div class="dietro"><span class="apri">Apri</span><span class="arch">${inArch?'Ripristina':'Archivia'}</span></div><button class="card" data-id="${esc(s.id)}">
     <div class="cod"><b>${esc(s.cod||'·')}</b></div>
-    <div class="txt"><h3>${esc(s.nome)}</h3><div class="fmt">${esc([s.fmt,s.pagine.length+' pag.',filtro==='Tutte'&&s.cartella!=='Generali'?s.cartella:''].filter(Boolean).join(' · '))}</div></div>
-    <svg class="freccia" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>`).join('')
-   :`<div class="vuoto">${filtro==='Recenti'&&!q?'Le schede che apri compariranno qui.':SCHEDE.length?'Nessuna scheda trovata. Prova con il codice articolo o una materia prima.':'Nessuna scheda disponibile al momento.'}</div>`;
+    <div class="txt"><h3>${esc(s.nome)}</h3><div class="fmt">${inArch?`<span class="arch-data">Archiviata il ${dataA(s.arch)}</span> · `:''}${esc([s.fmt,s.pagine.length+' pag.',(filtro==='Tutte'||inArch)&&s.cartella!=='Generali'?s.cartella:''].filter(Boolean).join(' · '))}</div></div>
+    <svg class="freccia" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button></div>`).join('')
+   :`<div class="vuoto">${filtro==='Recenti'&&!q?'Le schede che apri compariranno qui.':inArch&&!q?'Nessuna scheda archiviata. Per archiviarne una, nell\'elenco trascinala verso sinistra.':SCHEDE.length?'Nessuna scheda trovata. Prova con il codice articolo o una materia prima.':'Nessuna scheda disponibile al momento.'}</div>`;
   piede()}
 function piede(){const m=/^(\d{2}\/\d{2})\/\d{4} (\d{2}:\d{2})$/.exec(agg||'');
   const ult=statoPC.ultimo||0,fermo=!ult||Date.now()-ult>5*60*1000,du=new Date(ult),oggi=new Date().toDateString()===du.toDateString();
@@ -276,7 +290,31 @@ function piede(){const m=/^(\d{2}\/\d{2})\/\d{4} (\d{2}:\d{2})$/.exec(agg||'');
   $('sync').classList.toggle('fermo',fermo);$('sync').innerHTML=a?`<i></i><span>${a} · ${b}</span>`:''}
 setInterval(async()=>{if(!token||$('lista').hidden)return;try{const st=await fetch(API+'/api/stato',{headers:{authorization:'Bearer '+token},cache:'no-store'});if(st.ok){statoPC=await st.json();piede()}}catch(e){}},60000);
 $('q').addEventListener('input',lista);
-$('griglia').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)location.hash=c.dataset.id});
+let appenaTrascinato=0;
+$('griglia').addEventListener('click',e=>{if(Date.now()-appenaTrascinato<400)return;const c=e.target.closest('.card');if(c)location.hash=c.dataset.id});
+{let riga=null,x0=0,y0=0,dx=0,attivo=false;
+ const g=$('griglia');
+ g.addEventListener('touchstart',e=>{riga=e.target.closest('.riga');if(!riga||e.touches.length>1){riga=null;return}x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;attivo=false},{passive:true});
+ g.addEventListener('touchmove',e=>{if(!riga)return;const t=e.touches[0],mx=t.clientX-x0,my=t.clientY-y0;
+   if(!attivo){if(Math.abs(mx)<12)return;if(Math.abs(mx)<Math.abs(my)*1.4){riga=null;return}attivo=true;riga.classList.add('trascina')}
+   e.preventDefault();dx=mx;riga.classList.toggle('sx',dx<0);riga.classList.toggle('dx',dx>0);riga.querySelector('.card').style.transform=`translateX(${dx}px)`},{passive:false});
+ const fine=()=>{if(!riga)return;const r=riga,w=r.clientWidth,d=dx;riga=null;r.classList.remove('trascina');const c=r.querySelector('.card');
+   if(!attivo){return}appenaTrascinato=Date.now();
+   if(d>w*.35){c.style.transform=`translateX(${w}px)`;setTimeout(()=>{location.hash=r.dataset.id;c.style.transform='';r.classList.remove('dx','sx')},180);return}
+   if(d<-w*.4){c.style.transform=`translateX(${-w*.4}px)`;chiediArchivio(r.dataset.id,()=>{c.style.transform='';setTimeout(()=>r.classList.remove('dx','sx'),250)});return}
+   c.style.transform='';setTimeout(()=>r.classList.remove('dx','sx'),250)};
+ g.addEventListener('touchend',fine);g.addEventListener('touchcancel',fine)}
+function chiediArchivio(id,annulla){const s=SCHEDE.find(x=>x.id===id);if(!s)return annulla();const ripr=!!s.arch;
+  foglio(`<h3>${ripr?'Ripristinare la scheda?':'Archiviare la scheda?'}</h3><div class="nota">${esc((s.cod?s.cod+' · ':'')+s.nome)}</div>
+   <p class="nota" style="margin:12px 0 0">${ripr?'Tornerà nell\'elenco per tutti.':'Sparirà dall\'elenco per tutti e andrà nella cartella <b>Archiviate</b>, da dove si può ripristinare. Il file sul server non viene toccato.'}</p>
+   <div class="btn2"><button class="no" id="aNo">Annulla</button><button class="si${ripr?' verde':''}" id="aSi">${ripr?'Ripristina':'Archivia'}</button></div><p id="aEsito" class="nota" style="text-align:center;margin:10px 0 0;min-height:18px"></p>`);
+  let fatto=false;const chiudi=()=>{$('velo').hidden=true;if(!fatto)annulla()};
+  $('aNo').onclick=chiudi;
+  const oss=new MutationObserver(()=>{if($('velo').hidden){oss.disconnect();if(!fatto)annulla()}});oss.observe($('velo'),{attributes:true,attributeFilter:['hidden']});
+  $('aSi').onclick=async()=>{$('aSi').disabled=true;$('aEsito').textContent='Salvo…';
+    try{const r=await fetch(API+'/api/archivia',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({id,archivia:!ripr})});
+      if(!r.ok)throw 0;const d=await r.json();s.arch=d.arch||undefined;if(!s.arch)delete s.arch;fatto=true;oss.disconnect();$('velo').hidden=true;chips();lista()}
+    catch(e){$('aSi').disabled=false;$('aEsito').textContent='Non riuscito: controlla la connessione e riprova.'}}}
 
 // SCHEDA
 function apri(s){corrente=s;

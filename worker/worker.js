@@ -16,7 +16,21 @@ export default {
       if (p === "/api/schede" && req.method === "GET") {
         if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
         const obj = await env.SCHEDE.get("index.json");
-        return new Response(obj ? obj.body : '{"schede":[]}', { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+        const indice = obj ? await obj.json() : { schede: [] };
+        const arch = await leggiArchivio(env);
+        for (const sc of indice.schede || []) if (arch[sc.id]) sc.arch = arch[sc.id];
+        return new Response(JSON.stringify(indice), { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+      }
+      if (p === "/api/archivia" && req.method === "POST") {
+        // archivia o ripristina una scheda: la nasconde dall'elenco per tutti, il file sul server non si tocca
+        if (!(await tokenValido(bearer(req), env))) return json({ errore: "accesso" }, 401, cors);
+        const { id, archivia } = await req.json().catch(() => ({}));
+        if (!/^[a-f0-9]{12}$/.test(id || "")) return json({ errore: "scheda" }, 400, cors);
+        if (!(await env.SCHEDE.head(`schede/${id}/scheda.pdf`))) return json({ errore: "scheda" }, 404, cors);
+        const arch = await leggiArchivio(env);
+        if (archivia) arch[id] = Date.now(); else delete arch[id];
+        await env.SCHEDE.put("archiviate.json", JSON.stringify(arch), { httpMetadata: { contentType: "application/json" } });
+        return json({ ok: true, id, arch: arch[id] || null }, 200, cors);
       }
       if (p.startsWith("/api/file/") && req.method === "GET") {
         if (!(await tokenValido(url.searchParams.get("t"), env))) return new Response("accesso negato", { status: 401, headers: cors });
@@ -107,6 +121,10 @@ function corsHeaders(req, env) {
   const h = { "access-control-allow-headers": "authorization, content-type, x-sync-key", "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS", vary: "origin" };
   if (ammesse.includes(origin)) h["access-control-allow-origin"] = origin;
   return h;
+}
+async function leggiArchivio(env) {
+  const o = await env.SCHEDE.get("archiviate.json");
+  try { return o ? await o.json() : {}; } catch { return {}; }
 }
 const json = (o, s, h) => new Response(JSON.stringify(o), { status: s, headers: { ...h, "content-type": "application/json" } });
 const bearer = (req) => (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
