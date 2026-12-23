@@ -47,7 +47,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-of
 <script>
 /* Privacy e cookie: si apre sopra il portale, senza uscirne. "Torna al portale" e il tasto indietro del telefono la chiudono e si resta dov'eri */
 (function(){let P=null;
-document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('.dati a[href*="privacy-portali"]');if(!a||P||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();
+document.addEventListener('click',function(e){const a=e.target.closest&&e.target.closest('.dati a[href*="/privacy-"]');if(!a||P||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();
   // la pagina prende i colori del portale: tema chiaro, scuro o delle feste
   const S=getComputedStyle(document.documentElement),v=function(){for(const n of arguments){const x=S.getPropertyValue('--'+n).trim();if(x)return x}return ''},testa=document.querySelector('header.top,header.band'),capo=v('head','band'),
    sf=testa?getComputedStyle(testa).backgroundImage:'none',fondo=S.colorScheme==='dark'?v('bg'):'color-mix(in srgb,'+v('acc','accent')+' 12%,'+v('bg')+')';
@@ -107,7 +107,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
     <button id="btnInstalla" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Installa l'app</button>
     <p id="istrIos" hidden>Per installarla su iPhone: tocca <b>Condividi</b> in basso e poi <b>Aggiungi alla schermata Home</b>.</p>
   </div>
-  <footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato alla produzione</span><a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Informativa privacy</a></footer>
+  <footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato alla produzione</span><a href="https://www.magrinigelati.it/privacy-produzione.html" target="_blank" rel="noopener">Informativa privacy</a></footer>
 </section>
 
 <style>
@@ -158,7 +158,7 @@ document.addEventListener('keydown',function(e){if(P&&e.key==='Escape'){e.stopPr
   <div class="conta" id="conta"></div>
   <div class="griglia" id="griglia"></div>
   <div class="sync" id="sync"></div>
-  <footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato alla produzione</span><a href="https://www.magrinigelati.it/privacy-portali.html" target="_blank" rel="noopener">Informativa privacy</a></footer>
+  <footer class="dati"><b>Magrini R. &amp; Ceci G. snc</b><br>Sede legale: Via Norvegia, 5 - 64026 Roseto degli Abruzzi (TE)<br>P.IVA e C.F. 00257660670<br>Tel. 085&nbsp;8941066 - info@magrinigelati.it<br>PEC magrinigelati@pec.it - www.magrinigelati.it<span>Portale riservato alla produzione</span><a href="https://www.magrinigelati.it/privacy-produzione.html" target="_blank" rel="noopener">Informativa privacy</a></footer>
 </main>
 
 <style>
