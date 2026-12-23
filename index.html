@@ -39,6 +39,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta 
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
 .nota{font-size:13px;color:var(--mut)}
+/* dati aziendali sempre in fondo, anche se la pagina è corta */body:has(#pin:not([hidden])),body:has(#lista:not([hidden])){min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}#pin,#lista{flex:1 0 auto;width:100%;box-sizing:border-box}#pin:has(>.dati),#lista:has(>.dati){padding-bottom:0}.dati{position:sticky;top:100vh}
 .dati{margin:26px auto 0;padding:0 14px 22px;max-width:640px;text-align:center;font-size:13px;line-height:1.45;color:var(--mut);overflow-wrap:anywhere}.dati span{display:block}.dati a{position:relative;color:inherit;text-decoration:none}.dati a::after{content:"";position:absolute;inset:-6px -16px -14px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
